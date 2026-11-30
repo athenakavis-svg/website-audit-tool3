@@ -236,6 +236,7 @@ const check = (name, ok, extra) => {
     }
 
     check('report link box is in the sidebar', !!d.getElementById('snShare'));
+    check('no prepared-by card on the guide view', !d.querySelector('.byline'));
 
     check('ticking a product does not throw', errors.length === 0, errors.join('; ')); }
 
@@ -284,6 +285,7 @@ const check = (name, ok, extra) => {
     check('no struck-through social names', !d.querySelector('.chip.off'));
 
     // nothing built for the guide may ever reach a customer
+    check('prepared-by card is on the customer page', !!d.querySelector('.byline'));
     check('no guide sidebar on the customer page', !d.querySelector('.secnav'));
     check('no report-link box on the customer page', !d.getElementById('snShare'));
     check('no pitch panel on the customer page', !d.querySelector('.pitch'));

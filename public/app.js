@@ -58,8 +58,8 @@ function roleWord(author){
 }
 
 /* ── who ran the report ── */
-/* The top of the report carries no disclaimer: the standing one at the foot
-   states it is independent and not a GoDaddy product, and it is not optional. */
+/* Customer-facing only. The guide knows who they are, so the tool page does
+   not render this; the saved report does, because the customer needs it. */
 function bylineHtml(author, savedAt){
   if (!author || !author.name) return '';
   const when = savedAt ? ` on ${new Date(savedAt).toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'})}` : '';
