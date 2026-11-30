@@ -87,21 +87,34 @@ function fail(msg){
       '</div>' +
       bylineHtml(rec.author, rec.savedAt) +
       (rec.prospect ? prospectHtml(rec.prospect, rec.places, false) : '') +
-      (inc.healthcare ? complianceHtml(d, false) : '') +
-      (inc.quote ? quoteHtml(rec.products || [], rec.quote, rec.author) : '') +
-      (inc.recommended ? recommendedHtml(rec.products || [], rec.author) : '') +
-      (d.noSite || !inc.fit ? '' : fitHtml(d, rec.psi, rec.places, rec.author)) +
-      (d.noSite ? '' : auditHtml(d, inc)) +
+
+      // 1. Where you stand, in plain terms
+      (d.noSite ? '' : auditHtml(d, 'case')) +
       ((d.noSite && !rec.places) || !inc.marketing ? '' : marketingHtml(d, rec.places)) +
+
+      // 2. What we would do about it, and why
+      (d.noSite || !inc.fit ? '' : fitHtml(d, rec.psi, rec.places, rec.author)) +
+      (inc.healthcare ? complianceHtml(d, false) : '') +
+
+      // 3. What it costs. The reasons are above, so the prices stay a clean list
+      (inc.quote ? quoteHtml(rec.products || [], rec.quote, rec.author, true) : '') +
+
+      // 4. One thing to do
+      nextStepHtml(rec.author) +
+
+      // 5. Everything technical, clearly set aside
+      (d.noSite ? '' : techHeadHtml()) +
+      (d.noSite ? '' : auditHtml(d, 'detail')) +
       (d.noSite || !inc.seo ? '' : seoDetailHtml(d, rec.crawl)) +
       (d.noSite || !inc.setup ? '' : infraHtml(d)) +
       (inc.speed ? psiHtml(rec.psi) : '') +
+
       disclaimerHtml(!!(rec.quote && Object.keys(rec.quote.prices || {}).length)) +
       printFootHtml();
 
     if (rec.mode === 'proposal') document.body.classList.add('proposal-mode');
     $('#report').classList.add('on');
-    buildSectionNav($('#report'));
+    buildTopNav($('#report'));
     document.title = host + ' — Website Health Check';
   } catch (err) {
     fail(err.message || 'This report could not be loaded.');

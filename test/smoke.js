@@ -33,6 +33,8 @@ function page(name){
     .replace('<link rel="stylesheet" href="/styles.css">', () => '<style>' + css + '</style>');
 }
 
+const savedRecord = JSON.parse(fs.readFileSync(path.join(__dirname,'sample-report.json'),'utf8'));
+
 function stubFetch(){
   return (url, opt) => {
     const u = String(url);
@@ -43,6 +45,8 @@ function stubFetch(){
     if (u.includes('/functions/crawl'))    return body(crawl);
     if (u.includes('/functions/prospect')) return body(prospect);
     if (u.includes('/functions/save'))     return body({ id:'abc12345', savedAt:new Date().toISOString() });
+    // the customer page: without this it only ever rendered "Report unavailable"
+    if (u.includes('/functions/report'))   return body(savedRecord);
     if (u.includes('pagespeedonline'))     return body(psi);
     return body({});
   };
@@ -213,7 +217,14 @@ const check = (name, ok, extra) => {
       } else check('Remove takes the line off the quote', false, 'no product line');
     }
 
-    check('tier picker shown for Microsoft 365', !!d.querySelector('.pline[data-id="m365"] .pl-tier'));
+    check('every quote line has a plan/tier box',
+      [...d.querySelectorAll('.pline')].every(l => l.querySelector('.pl-tier')),
+      d.querySelectorAll('.pline').length + ' lines');
+    check('known plans are offered for Microsoft 365',
+      !!d.querySelector('#tiers-m365 option'));
+    check('domain products take the exact domains',
+      !!d.querySelector('.pline[data-id="brandtlds"] .pl-detail') ||
+      !d.querySelector('.pline[data-id="brandtlds"]'));
 
     { const btn = d.getElementById('pAddCustom');
       if (btn) btn.dispatchEvent(new w.MouseEvent('click', { bubbles:true }));
@@ -248,9 +259,29 @@ const check = (name, ok, extra) => {
 
   /* 5. the customer-facing page */
   console.log('\nreport.html');
-  { const { d, errors } = open('report.html', 'https://webauditnow.com/r/abc12345');
-    await wait(500);
-    check('no errors', errors.length === 0, errors.join('; ')); }
+  { const { d, w, errors } = open('report.html', 'https://webauditnow.com/r/abc12345');
+    await wait(700);
+    check('no errors', errors.length === 0, errors.join('; '));
+
+    const r = d.getElementById('report');
+    check('header menu built', !!d.querySelector('.topnav .tn-g'));
+    check('menu has all three groups', d.querySelectorAll('.topnav .tn-g').length === 3,
+      [...d.querySelectorAll('.topnav .tn-b')].map(b => b.textContent.trim()).join(' | '));
+
+    const b = d.querySelector('.topnav .tn-b');
+    if (b){
+      b.dispatchEvent(new w.MouseEvent('click', { bubbles:true }));
+      check('a menu opens', b.closest('.tn-g').classList.contains('open'));
+    } else check('a menu opens', false, 'no menu button');
+
+    // the three-times-over problem: each product should appear once
+    const txt = r ? r.textContent : '';
+    const hits = (txt.match(/Digital Marketing Services/g) || []).length;
+    check('a product is not repeated section after section', hits <= 2, hits + ' mentions');
+    check('the duplicate recommendations block is gone', !d.querySelector('.recs'));
+    check('ends with one clear action', !!d.querySelector('.nextstep'));
+    check('technical detail is set apart', !!d.querySelector('.techhead'));
+    check('no struck-through social names', !d.querySelector('.chip.off')); }
 
   console.log(failures ? `\n${failures} FAILED\n` : '\nall checks passed\n');
   process.exit(failures ? 1 : 0);

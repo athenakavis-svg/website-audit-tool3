@@ -79,12 +79,20 @@ export default async (req) => {
         .map(([k,v]) => [String(k).slice(0,40), String(v).slice(0,40)])),
       qty: Object.fromEntries(Object.entries(quote.qty || {}).slice(0, 30)
         .map(([k,v]) => [String(k).slice(0,40), Math.max(1, Math.min(9999, parseInt(v,10) || 1))])),
+      tier: Object.fromEntries(Object.entries(quote.tier || {})
+        .filter(([k,v]) => typeof v === 'string' && v.trim()).slice(0, 30)
+        .map(([k,v]) => [String(k).slice(0,40), String(v).slice(0,60)])),
+      detail: Object.fromEntries(Object.entries(quote.detail || {})
+        .filter(([k,v]) => typeof v === 'string' && v.trim()).slice(0, 30)
+        .map(([k,v]) => [String(k).slice(0,40), String(v).slice(0,200)])),
       customs: Array.isArray(quote.customs) ? quote.customs.slice(0, 15).map(c => ({
         name:  String(c.name  || '').slice(0, 80),
         blurb: String(c.blurb || '').slice(0, 300),
         price: String(c.price || '').slice(0, 60),
         term:  String(c.term  || '').slice(0, 40),
         unit:  String(c.unit  || 'item').slice(0, 24),
+        tier:  String(c.tier  || '').slice(0, 60),
+        detail:String(c.detail|| '').slice(0, 200),
         qty:   Math.max(1, Math.min(9999, parseInt(c.qty,10) || 1))
       })) : [],
       intro: String(quote.intro || '').slice(0, 600),

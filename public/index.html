@@ -185,7 +185,7 @@ let dismissed = new Set();
 function seedTerms(ids){
   ids.forEach(id => { if (!quote.terms[id]) quote.terms[id] = defaultTerm(id); });
 }
-let quote = { prices:{}, terms:{}, qty:{}, tier:{}, customs:[], intro:'', total:'' };
+let quote = { prices:{}, terms:{}, qty:{}, tier:{}, detail:{}, customs:[], intro:'', total:'' };
 let exportMode = 'report';
 let include = defaultInclude();
 let mail = { scenario:'call', tone:'warm', length:'standard',
@@ -290,7 +290,7 @@ $('#pform').addEventListener('submit', async e => {
   $('#statusText').textContent = 'Checking domains and listings\u2026';
   lastAudit = null; lastPsi = null; lastPlaces = null; lastCrawl = null;
   picked = new Set(); dismissed = new Set();
-  quote = { prices:{}, terms:{}, qty:{}, tier:{}, customs:[], intro:'', total:'' };
+  quote = { prices:{}, terms:{}, qty:{}, tier:{}, detail:{}, customs:[], intro:'', total:'' };
   shareLink = ''; mailEdited = false;
 
   try {
@@ -573,9 +573,16 @@ function wirePitch(slot){
     });
 
     const tierEl = row.querySelector('.pl-tier');
-    if (tierEl) tierEl.addEventListener('change', e => {
-      quote.tier = quote.tier || {};
-      quote.tier[id] = e.target.value;
+    if (tierEl) tierEl.addEventListener('input', e => {
+      if (isCustom) quote.customs[+ci].tier = e.target.value.slice(0, 60);
+      else { quote.tier = quote.tier || {}; quote.tier[id] = e.target.value.slice(0, 60); }
+      renderQuote();
+    });
+
+    const detEl = row.querySelector('.pl-detail');
+    if (detEl) detEl.addEventListener('input', e => {
+      if (isCustom) quote.customs[+ci].detail = e.target.value.slice(0, 200);
+      else { quote.detail = quote.detail || {}; quote.detail[id] = e.target.value.slice(0, 200); }
       renderQuote();
     });
     row.querySelector('.pl-rm').addEventListener('click', () => {
@@ -922,7 +929,29 @@ $('#fbSend').addEventListener('click', async () => {
       '<div class="fbbtns"><button type="button" id="fbDone">Close</button></div>';
     $('#fbDone').addEventListener('click', () => location.reload());
   } catch (err) {
-    $('#fbErr').textContent = (err.message || 'That did not send.') + ' Try again, or email it over.';
+    /* A 404 here almost always means form detection is off for the project
+       rather than anything wrong with the page, so say so, and give a route
+       that does not depend on it. */
+    const is404 = /\b404\b/.test(err.message || '');
+    $('#fbErr').innerHTML = is404
+      ? 'Netlify has not picked up the form yet. In Netlify open <b>Project configuration '
+        + '&rsaquo; Forms</b> and turn on form detection, then redeploy. Until then, send it by email below.'
+      : esc(err.message || 'That did not send.') + ' Try again, or send it by email below.';
+
+    const subject = 'Web Audit Now: ' + $('#fbKind').value;
+    const body = msg + '\n\n---\nFrom: ' + ((author && author.name) || 'unknown')
+      + '\nContext: ' + fbContext() + '\nBuild: ' + BUILD;
+    const to = (author && author.email) || '';
+    const mail = 'mailto:' + encodeURIComponent(to)
+      + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+
+    const btns = document.querySelector('.fbbtns');
+    if (btns && !document.getElementById('fbMail')){
+      const a = document.createElement('a');
+      a.id = 'fbMail'; a.className = 'fbmail'; a.href = mail;
+      a.textContent = 'Send it by email instead';
+      btns.insertBefore(a, btns.firstChild);
+    }
     btn.disabled = false; btn.textContent = 'Send it';
   }
 });

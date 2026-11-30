@@ -415,29 +415,13 @@ function glanceSay(area, score, max){
   return p >= 0.8 ? opts[0] : p >= 0.5 ? opts[1] : opts[2];
 }
 
-function auditHtml(d){
+/* part: 'case' is the score and what to fix, 'detail' is the technical
+   fold-out, omitted means both (the guide's own view). */
+function auditHtml(d, part){
   const s = d.score, seo = d.seo, ux = d.ux, fr = d.freshness, bl = d.blog;
 
-  /* score meter */
-  const segs = s.breakdown.map(b => {
-    const p = Math.round((b.score / b.max) * 100);
-    return {...b, pct:p, cls: p < 50 ? 'low' : p < 80 ? 'mid' : ''};
-  });
-  const segBars = segs.map(b =>
-    `<div class="seg ${b.cls}" style="flex:${b.max}" title="${esc(b.area)}: ${b.score} of ${b.max}"><i style="width:${b.pct}%"></i></div>`).join('');
-  const segLabels = segs.map(b =>
-    `<div style="flex:${b.max}"><b>${b.score}/${b.max}</b>${esc(b.area)}</div>`).join('');
-
-  /* at-a-glance cards */
-  const glance = s.breakdown.map(b => {
-    const p = b.score / b.max;
-    const cls = p >= 0.8 ? 'good' : p >= 0.5 ? 'mid' : 'bad';
-    return `<div class="gcard ${cls}">
-      <div class="top"><span class="n">${b.score}</span><span class="max">of ${b.max}</span></div>
-      <div class="area">${esc(b.area)}</div>
-      <div class="say">${esc(glanceSay(b.area, b.score, b.max))}</div>
-    </div>`;
-  }).join('');
+  /* One view of the score, not three. The strip and the card grid said the
+     same thing as the bars below them, which made the page feel like work. */
 
   /* headline: the three things that matter most */
   const crit = s.findings.filter(f => f.severity === 'critical');
@@ -467,7 +451,7 @@ function auditHtml(d){
        <div class="inner">${inner}</div>
      </details>`;
 
-  return `
+  const caseBlock = `
   <div data-sec="score">
   <div class="meter">
     <div class="meter-top">
@@ -475,22 +459,22 @@ function auditHtml(d){
       <div class="meter-grade">Grade ${esc(s.grade)}</div>
       <div class="meter-verdict">${esc(verdict(s.total))}</div>
     </div>
-    <div class="segs">${segBars}</div>
-    <div class="seg-labels">${segLabels}</div>
   </div>
 
-  <div class="glance">${glance}</div>
+  <p class="meter-help">The score is out of 100, across the four things below.
+     Each one is explained in plain terms.</p>
 
   <div class="scorebars">
     ${s.breakdown.map(b => vizBar(b.area, b.score, b.max, {
-      right: `${Math.round((b.score/b.max)*100)}%`,
+      right: `${b.score} out of ${b.max}`,
       note: glanceSay(b.area, b.score, b.max)
     })).join('')}
   </div>
   </div>
 
-  <div data-sec="fixfirst">${takeaway}</div>
+  <div data-sec="fixfirst">${takeaway}</div>`;
 
+  const detailBlock = `
   <div data-sec="detail">
 
   <div class="folds">
@@ -566,6 +550,10 @@ function auditHtml(d){
 
     ${domainHtml(d.domain)}
   </div></div>`;
+
+  if (part === 'case')   return caseBlock;
+  if (part === 'detail') return detailBlock;
+  return caseBlock + detailBlock;
 }
 
 function domainHtml(dm){
@@ -1079,9 +1067,13 @@ function buildEmail(opts){
         ? '' : ': ' + (ln === 'detailed' ? blurb : firstSentence(blurb));
       return `  - ${name}${desc}${cost}`;
     };
-    chosen.forEach(p => parts.push(priceLine(
-      withTier(p.id, p.name, q), p.blurb, (prices[p.id] || '').trim(), (terms[p.id] || '').trim(),
-      (q.qty || {})[p.id] || 1, p.unit)));
+    chosen.forEach(p => {
+      parts.push(priceLine(
+        withTier(p.id, p.name, q), p.blurb, (prices[p.id] || '').trim(), (terms[p.id] || '').trim(),
+        (q.qty || {})[p.id] || 1, p.unit));
+      const dt = detailOf(p.id, q).trim();
+      if (dt) parts.push(`      ${dt}`);
+    });
     (q.customs || []).forEach(c => parts.push(priceLine(
       c.name, c.blurb, (c.price || '').trim(), (c.term || '').trim(), c.qty || 1, c.unit)));
 
@@ -1438,6 +1430,14 @@ const TIERS = {
            'Card Reader', 'Point of Sale Plus (software)']
 };
 const tierOf = (id, q) => ((q && q.tier) || {})[id] || '';
+const detailOf = (id, q) => ((q && q.detail) || {})[id] || '';
+
+/* Domain products are the ones where the exact names matter, so the guide
+   can paste what they actually want the customer to register. */
+const isDomainProduct = id => {
+  const p = PRODUCTS.find(x => x.id === id);
+  return !!p && p.cat === 'Domains';
+};
 const withTier = (id, name, q) => { const t = tierOf(id, q); return t ? `${name} (${t})` : name; };
 
 const TERMS = ['One-time','Monthly','Quarterly','3 months','6 months','1 year','2 years',
@@ -1542,7 +1542,7 @@ function pitchPanelHtml(suggested, picked, quote, include){
   /* One card per thing being quoted. The fields sit in a fixed grid so the
      Qty, Price and Term columns line up down the whole list, which is what
      makes it skimmable on a call. */
-  const line = (id, name, unit, price, term, qty, isCustom, idx, tier, blurb) => {
+  const line = (id, name, unit, price, term, qty, isCustom, idx, tier, blurb, detail) => {
     const tot = isCustom
       ? (parseMoney(price) === null ? null : parseMoney(price) * Math.max(1, parseInt(qty,10) || 1))
       : lineTotal(q, id);
@@ -1563,14 +1563,22 @@ function pitchPanelHtml(suggested, picked, quote, include){
       ${isCustom ? `<input class="pl-cblurb" type="text" value="${esc(blurb || '')}"
              placeholder="One line the customer will read (optional)" aria-label="Description">` : ''}
 
-      ${tiers.length ? `
-      <label class="plf plf-plan">
-        <span class="plf-l">Plan</span>
-        <select class="pl-tier" aria-label="Plan">
-          <option value="">Pick a plan</option>
-          ${tiers.map(t => `<option${t === tier ? ' selected' : ''}>${esc(t)}</option>`).join('')}
-        </select>
-      </label>` : ''}
+      <div class="pl-extras">
+        <label class="plf plf-plan">
+          <span class="plf-l">Plan or tier</span>
+          <input class="pl-tier" type="text" value="${esc(tier || '')}"
+                 list="tiers-${esc(id)}" autocomplete="off"
+                 placeholder="${tiers.length ? 'Pick one, or type it' : 'Type the plan name'}">
+          ${tiers.length ? `<datalist id="tiers-${esc(id)}">${
+            tiers.map(t => `<option value="${esc(t)}"></option>`).join('')}</datalist>` : ''}
+        </label>
+        ${isDomainProduct(id) ? `
+        <label class="plf plf-doms">
+          <span class="plf-l">Exact domains to recommend</span>
+          <input class="pl-detail" type="text" value="${esc(detail || '')}"
+                 placeholder="joesplumbing.net, joesplumbing.co">
+        </label>` : ''}
+      </div>
 
       <div class="pl-grid">
         ${countable ? `
@@ -1596,10 +1604,10 @@ function pitchPanelHtml(suggested, picked, quote, include){
     const p = PRODUCTS.find(x => x.id === id);
     if (!p) return '';
     return line(id, p.name, p.unit, (q.prices||{})[id], (q.terms||{})[id],
-                (q.qty||{})[id] || 1, false, null, tierOf(id, q));
+                (q.qty||{})[id] || 1, false, null, tierOf(id, q), '', detailOf(id, q));
   }).join('')
   + customs.map((c, i) => line('custom' + i, c.name || 'Custom item', c.unit || 'item',
-      c.price, c.term, c.qty || 1, true, i, '', c.blurb)).join('');
+      c.price, c.term, c.qty || 1, true, i, c.tier || '', c.blurb, c.detail || '')).join('');
 
   const totals = quoteTotals(sel, q, customs);
 
@@ -1619,9 +1627,9 @@ function pitchPanelHtml(suggested, picked, quote, include){
       <span class="pr-tick" aria-hidden="true"></span>
       <span class="pr-main">
         <span class="pr-name">${esc(p.name)}</span>
-        <span class="pr-cat">${esc(cat)}</span>
+        ${why ? `<span class="pr-why">${esc(why)}</span>`
+              : `<span class="pr-cat">${esc(cat)}</span>`}
       </span>
-      ${why ? `<span class="pr-why">${esc(why)}</span>` : ''}
     </button>`;
   }).join('')).join('');
 
@@ -1695,21 +1703,22 @@ function pitchPanelHtml(suggested, picked, quote, include){
 /* ── Quote / proposal ─────────────────────────────────────────────────────
    Prices are whatever the guide typed, never generated here. Lines with no
    price still appear, marked for the guide to confirm. */
-function quoteHtml(ids, quote, author){
+function quoteHtml(ids, quote, author, brief){
   const q = quote || {};
   const prices = q.prices || {}, terms = q.terms || {}, qty = q.qty || {};
   const customs = q.customs || [];
   const chosen = PRODUCTS.filter(p => (ids || []).includes(p.id));
   if (!chosen.length && !customs.length) return '';
 
-  const row = (name, blurb, price, term, n, unit) => {
+  const row = (name, blurb, price, term, n, unit, detail) => {
     const amount = parseMoney(price);
     const total = amount === null ? null : amount * Math.max(1, parseInt(n,10) || 1);
     const count = Math.max(1, parseInt(n,10) || 1);
     return `<div class="qline">
       <div class="qmain">
         <div class="qname">${esc(name)}</div>
-        ${blurb ? `<div class="qblurb">${esc(blurb)}</div>` : ''}
+        ${blurb && !brief ? `<div class="qblurb">${esc(blurb)}</div>` : ''}
+        ${detail ? `<div class="qdetail">${esc(detail)}</div>` : ''}
         ${count > 1 ? `<div class="qqty">${count} ${esc(plural(unit || 'item', count))}${
           amount !== null ? ` at ${esc(money(amount))} each` : ''}</div>` : ''}
       </div>
@@ -1721,8 +1730,9 @@ function quoteHtml(ids, quote, author){
     </div>`;
   };
 
-  const lines = chosen.map(p => row(withTier(p.id, p.name, q), p.blurb, prices[p.id], terms[p.id], qty[p.id] || 1, p.unit))
-    .concat(customs.map(c => row(c.name, c.blurb, c.price, c.term, c.qty || 1, c.unit)))
+  const lines = chosen.map(p => row(withTier(p.id, p.name, q), p.blurb, prices[p.id],
+      terms[p.id], qty[p.id] || 1, p.unit, detailOf(p.id, q)))
+    .concat(customs.map(c => row(c.name, c.blurb, c.price, c.term, c.qty || 1, c.unit, c.detail)))
     .join('');
 
   const intro = (q.intro || '').trim();
@@ -1947,10 +1957,17 @@ function marketingHtml(d, places){
     ${places.mapsUrl ? `<div class="archive-links"><a href="${esc(places.mapsUrl)}" target="_blank" rel="noopener">View the Google listing</a></div>` : ''}`;
   }
 
-  /* social chips */
+  /* A row of struck-through names reads as a page error. Say it in words,
+     and only show the ones that are actually linked. */
   const known = ['Facebook','Instagram','X','LinkedIn','YouTube','TikTok','Yelp'];
-  const chips = `<div class="chips">${known.map(k =>
-    `<span class="chip${social.platforms.includes(k) ? '' : ' off'}">${esc(k)}</span>`).join('')}</div>`;
+  const on = known.filter(k => social.platforms.includes(k));
+  const off = known.filter(k => !social.platforms.includes(k));
+  const chips = on.length
+    ? `<div class="sociline"><span class="sl-l">Linked from the site</span>
+         <div class="chips">${on.map(k => `<span class="chip">${esc(k)}</span>`).join('')}</div>
+         ${off.length ? `<p class="sl-off">Not linked: ${esc(off.join(', '))}.</p>` : ''}</div>`
+    : `<div class="sociline"><p class="sl-off"><b>No social profiles are linked from the site.</b>
+         A visitor who wants to check you out has nowhere to go.</p></div>`;
 
   /* archive exhibit */
   const archive = (ar.queried && ar.oldSnapshotUrl) ? `
@@ -2174,6 +2191,123 @@ function bookCta(author, label){
     return `<a class="cta-book" href="mailto:${esc(a.email.trim())}?subject=${
       encodeURIComponent('Time to talk through my website report')}">${esc(text)}</a>`;
   return `<span class="cta-book off">${esc(text)}</span>`;
+}
+
+/* The customer page gets a proper header menu rather than a strip of
+   numbers: three plain groups, each a dropdown of the sections inside it.
+   Collapses to one "Jump to" menu on a phone. */
+const NAV_GROUPS = [
+  { key:'results', label:'Your results',   secs:['score','fixfirst','marketing'] },
+  { key:'suggest', label:'What we suggest',secs:['fit','healthcare','quote','nextstep'] },
+  { key:'tech',    label:'Technical detail',secs:['techhead','detail','seo','setup','speed'] }
+];
+const NAV_NAMES = {
+  score:'Your score', fixfirst:'Fix these first', marketing:'Where marketing is leaking',
+  fit:'What we would do', healthcare:'Email and compliance', quote:'What it costs',
+  nextstep:'What happens next', techhead:'Overview', detail:'Everything we found',
+  seo:'How Google sees the site', setup:'How the site is built', speed:'Speed and experience'
+};
+
+function buildTopNav(reportEl){
+  if (!reportEl) return;
+  document.querySelectorAll('.topnav').forEach(n => n.remove());
+
+  const present = new Map();
+  reportEl.querySelectorAll('[data-sec]').forEach(el => {
+    const k = el.dataset.sec;
+    if (!present.has(k) && !el.classList.contains('excluded')) present.set(k, el);
+  });
+
+  const groups = NAV_GROUPS
+    .map(g => ({ ...g, items: g.secs.filter(k => present.has(k)) }))
+    .filter(g => g.items.length);
+  if (groups.length < 2) return;
+
+  // stable anchors, without clobbering ids the page already relies on
+  present.forEach((el, k) => { if (!el.id) el.id = 'sec-' + k; });
+
+  const nav = document.createElement('nav');
+  nav.className = 'topnav';
+  nav.setAttribute('aria-label', 'Report sections');
+  nav.innerHTML = `<div class="tn-in">
+    <span class="tn-lede">Jump to</span>
+    ${groups.map(g => `
+      <div class="tn-g" data-g="${esc(g.key)}">
+        <button type="button" class="tn-b" aria-expanded="false">${esc(g.label)}
+          <span class="tn-car" aria-hidden="true"></span></button>
+        <ul class="tn-m">${g.items.map(k =>
+          `<li><a href="#${esc(present.get(k).id)}" data-sec="${esc(k)}">${
+            esc(NAV_NAMES[k] || k)}</a></li>`).join('')}</ul>
+      </div>`).join('')}
+  </div>`;
+  reportEl.parentNode.insertBefore(nav, reportEl);
+
+  const closeAll = () => nav.querySelectorAll('.tn-g.open').forEach(g => {
+    g.classList.remove('open');
+    g.querySelector('.tn-b').setAttribute('aria-expanded', 'false');
+  });
+
+  nav.querySelectorAll('.tn-b').forEach(btn => btn.addEventListener('click', e => {
+    e.stopPropagation();
+    const g = btn.closest('.tn-g');
+    const wasOpen = g.classList.contains('open');
+    closeAll();
+    if (!wasOpen){ g.classList.add('open'); btn.setAttribute('aria-expanded', 'true'); }
+  }));
+
+  nav.querySelectorAll('.tn-m a').forEach(a => a.addEventListener('click', e => {
+    e.preventDefault();
+    closeAll();
+    const t = document.getElementById(a.getAttribute('href').slice(1));
+    if (t) scrollToEl(t);
+  }));
+
+  document.addEventListener('click', closeAll);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAll(); });
+
+  /* highlight whichever group the reader is inside */
+  const owner = new Map();
+  groups.forEach(g => g.items.forEach(k => owner.set(present.get(k), g.key)));
+  if ('IntersectionObserver' in window){
+    const seen = new Set();
+    const io = new IntersectionObserver(entries => {
+      entries.forEach(en => en.isIntersecting ? seen.add(en.target) : seen.delete(en.target));
+      let active = null;
+      owner.forEach((key, el) => { if (seen.has(el) && !active) active = key; });
+      nav.querySelectorAll('.tn-g').forEach(g =>
+        g.classList.toggle('here', g.dataset.g === active));
+    }, { rootMargin: '-72px 0px -55% 0px' });
+    owner.forEach((_, el) => io.observe(el));
+  }
+}
+
+/* Everything below this line is for whoever looks after the website.
+   Saying so stops a non-technical reader feeling they have to understand it. */
+function techHeadHtml(){
+  return `<div class="techhead" data-sec="techhead">
+    <h3>The technical detail</h3>
+    <p>You do not need to read this part. It is here so whoever looks after your
+       website can see exactly what was checked and what was found.</p>
+  </div>`;
+}
+
+/* The page should end with one action, in plain words. */
+function nextStepHtml(author){
+  const a = author || {};
+  const name = (a.name || '').split(' ')[0] || 'your representative';
+  const ways = [];
+  if ((a.email || '').trim()) ways.push(`email ${esc(a.email.trim())}`);
+  if ((a.phone || '').trim()) ways.push(`call ${esc(a.phone.trim())}`);
+  return `<div class="nextstep" data-sec="nextstep">
+    <h3>What happens next</h3>
+    <p>Nothing here is automatic and nothing is ordered. The next step is a short
+       conversation with ${esc(name)} about which of these matter most to you,
+       and what each one costs today.</p>
+    <div class="ns-act">
+      ${bookCta(a, 'Book a time to talk')}
+      ${ways.length ? `<span class="ns-or">or ${ways.join(', or ')}</span>` : ''}
+    </div>
+  </div>`;
 }
 
 /* ── Deeper SEO detail ────────────────────────────────────────────────── */
