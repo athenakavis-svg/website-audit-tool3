@@ -41,7 +41,7 @@ export default async (req) => {
   try { body = JSON.parse(raw || '{}'); }
   catch { return json(400, { error: 'Could not read the report data.' }); }
 
-  const { audit, psi, places, author } = body;
+  const { audit, psi, places, crawl, prospect, products, quote, mode, author } = body;
   if (!audit || !audit.score || !audit.finalUrl)
     return json(400, { error: 'No report data to save.' });
 
@@ -55,10 +55,24 @@ export default async (req) => {
   const record = {
     version: 1,
     savedAt: new Date().toISOString(),
-    author: { name, email },
+    author: { name, title, email, phone },
     audit,
     psi: psi && !psi.error ? psi : null,
-    places: places && places.found ? places : null
+    places: places && places.found ? places : null,
+    crawl: crawl && !crawl.error && crawl.pagesChecked ? crawl : null,
+    prospect: prospect && typeof prospect === 'object' ? prospect : null,
+    products: Array.isArray(products) ? products.filter(x => typeof x === 'string').slice(0, 30) : [],
+    mode: mode === 'proposal' ? 'proposal' : 'report',
+    quote: quote && typeof quote === 'object' ? {
+      prices: Object.fromEntries(Object.entries(quote.prices || {})
+        .filter(([k,v]) => typeof v === 'string' && v.trim()).slice(0, 30)
+        .map(([k,v]) => [String(k).slice(0,40), String(v).slice(0,80)])),
+      terms: Object.fromEntries(Object.entries(quote.terms || {})
+        .filter(([k,v]) => typeof v === 'string' && v.trim()).slice(0, 30)
+        .map(([k,v]) => [String(k).slice(0,40), String(v).slice(0,40)])),
+      intro: String(quote.intro || '').slice(0, 600),
+      total: String(quote.total || '').slice(0, 80)
+    } : null
   };
 
   try {

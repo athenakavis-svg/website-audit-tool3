@@ -42,13 +42,25 @@
       </div>
     </div>
 
+    <label for="ti">Your title</label>
+    <input type="text" id="ti" autocomplete="organization-title" spellcheck="false" placeholder="Care Guide, Sales Guide, Account Executive&hellip;">
+
     <label for="em">Work email</label>
     <input type="email" id="em" autocomplete="email" spellcheck="false" placeholder="name@godaddy.com">
+
+    <label for="ph">Direct phone <span class="opt">optional</span></label>
+    <input type="tel" id="ph" autocomplete="tel" placeholder="(480) 555-0123">
+
+    <label for="bk">Scheduling link <span class="opt">Calendly, Acuity, Bookings, anything</span></label>
+    <input type="url" id="bk" spellcheck="false" placeholder="calendly.com/yourname">
+    <p class="hint">Pasted here once and saved. It becomes the &ldquo;book a time&rdquo; link in every
+       follow-up email the tool writes for you.</p>
 
     <div class="err" id="gateErr"></div>
     <button type="button" id="gateGo">Start using the tool</button>
 
-    <p class="fine">Stored in this browser only, and included on reports you save and share. Nothing else is collected. Use a contact you are happy for customers to reply to.</p>
+    <p class="fine">Phone and booking link are used in the follow-up email the tool drafts for you.
+       Stored in this browser only, and included on reports you save and share. Nothing else is collected. Use a contact you are happy for customers to reply to.</p>
   </section>
 
   <!-- The tool itself -->
@@ -63,6 +75,23 @@
           <input type="text" id="url" name="url" placeholder="yourbusiness.com" autocomplete="url" spellcheck="false" required>
         </label>
         <button class="go" type="submit" id="submit">Run the check</button>
+      </form>
+
+      <p class="nositelink"><button type="button" id="noSiteToggle">They don&rsquo;t have a website</button></p>
+
+      <form id="pform" hidden>
+        <div class="pfgrid">
+          <div><label for="pName">Business name</label>
+            <input type="text" id="pName" placeholder="Joe&rsquo;s Plumbing" autocomplete="off"></div>
+          <div><label for="pCity">Town or city <span class="opt">optional</span></label>
+            <input type="text" id="pCity" placeholder="Las Vegas, NV" autocomplete="off"></div>
+          <div><label for="pDom">Domain they already own <span class="opt">optional</span></label>
+            <input type="text" id="pDom" placeholder="joesplumbing.com" autocomplete="off" spellcheck="false"></div>
+        </div>
+        <div class="pfbtns">
+          <button class="go" type="submit" id="pSubmit">Build a proposal</button>
+          <button type="button" class="linkish" id="backToScan">Back to scanning a site</button>
+        </div>
       </form>
 
       <div class="whoami" id="whoami"></div>
@@ -92,6 +121,7 @@
   </div>
 </footer>
 
+<script src="/config.js"></script>
 <script src="/app.js"></script>
 <script>
 const $ = s => document.querySelector(s);
@@ -101,6 +131,15 @@ let author = null;
 let lastAudit = null;
 let lastPsi = null;
 let lastPlaces = null;
+let suggested = {};
+let picked = new Set();
+let quote = { prices:{}, terms:{}, intro:'', total:'' }; shareLink = ''; mailEdited = false; lastCrawl = null;
+let exportMode = 'report';
+let mail = { scenario:'call', tone:'warm', length:'standard',
+  opts:{ findings:true, pricing:true, lead:false } };
+let mailEdited = false;
+let shareLink = '';
+let lastCrawl = null;
 
 /* ── identity ── */
 function loadAuthor(){
@@ -118,7 +157,10 @@ function showGate(){
     const bits = author.name.split(' ');
     $('#fn').value = bits.shift() || '';
     $('#ln').value = bits.join(' ');
+    $('#ti').value = author.title || '';
     $('#em').value = author.email || '';
+    $('#ph').value = author.phone || '';
+    $('#bk').value = author.booking || '';
   }
   $('#fn').focus();
 }
@@ -128,6 +170,7 @@ function showTool(){
   $('#tool').hidden = false;
   $('#whoami').innerHTML =
     'Reports will be signed <b>' + esc(author.name) + '</b>' +
+    (author.title ? ' &middot; ' + esc(author.title) : '') +
     (author.email ? ' &middot; ' + esc(author.email) : '') +
     ' <button type="button" id="switchUser">Not you?</button>';
   $('#switchUser').addEventListener('click', showGate);
@@ -136,7 +179,10 @@ function showTool(){
 $('#gateGo').addEventListener('click', () => {
   const first = $('#fn').value.trim();
   const last  = $('#ln').value.trim();
+  const title = $('#ti').value.trim();
   const email = $('#em').value.trim();
+  const phone = $('#ph').value.trim();
+  const booking = $('#bk').value.trim();
   const err   = $('#gateErr');
 
   if (!first || !last){ err.textContent = 'Enter both a first and last name.'; return; }
@@ -144,14 +190,107 @@ $('#gateGo').addEventListener('click', () => {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ err.textContent = 'That email address does not look right.'; return; }
 
   err.textContent = '';
-  author = { name: first + ' ' + last, email: email };
+  author = { name: first + ' ' + last, title: title, email: email, phone: phone, booking: booking };
   saveAuthor(author);
   showTool();
 });
 
-['fn','ln','em'].forEach(id => $('#' + id).addEventListener('keydown', e => {
+['fn','ln','ti','em','ph','bk'].forEach(id => $('#' + id).addEventListener('keydown', e => {
   if (e.key === 'Enter') $('#gateGo').click();
 }));
+
+/* ── no website at all ── */
+$('#noSiteToggle').addEventListener('click', () => {
+  $('#form').hidden = true;
+  $('#noSiteToggle').parentNode.hidden = true;
+  $('#pform').hidden = false;
+  $('#pName').focus();
+});
+$('#backToScan').addEventListener('click', () => {
+  $('#pform').hidden = true;
+  $('#form').hidden = false;
+  $('#noSiteToggle').parentNode.hidden = false;
+  $('#url').focus();
+});
+
+$('#pform').addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = $('#pName').value.trim();
+  const city = $('#pCity').value.trim();
+  const dom  = $('#pDom').value.trim();
+  if (!name && !dom){ $('#pName').focus(); return; }
+
+  const btn = $('#pSubmit');
+  btn.disabled = true; btn.textContent = 'Checking\u2026';
+  $('#error').classList.remove('on');
+  $('#report').classList.remove('on');
+  $('#status').classList.add('on');
+  $('#statusText').textContent = 'Checking domains and listings\u2026';
+  lastAudit = null; lastPsi = null; lastPlaces = null; lastCrawl = null;
+  picked = new Set(); quote = { prices:{}, terms:{}, intro:'', total:'' };
+  shareLink = ''; mailEdited = false;
+
+  try {
+    const res = await fetch('/.netlify/functions/prospect', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ name, city, domain: dom })
+    });
+    const pr = await readJson(res, 'lookup');
+    if (pr.error && !pr.name) throw new Error(pr.error);
+
+    lastPlaces = await fetchPlaces({ name, address: city, domain: dom });
+    if (lastPlaces && lastPlaces.error) lastPlaces = null;
+
+    lastAudit = synthAudit(pr, lastPlaces);
+    mail.scenario = 'nosite';
+    renderProspect(pr);
+  } catch (err) {
+    $('#error').innerHTML = '<strong>That did not work.</strong>' + esc(err.message || 'Something went wrong.');
+    $('#error').classList.add('on');
+  } finally {
+    $('#status').classList.remove('on');
+    btn.disabled = false; btn.textContent = 'Build a proposal';
+  }
+});
+
+function renderProspect(pr){
+  const places = lastPlaces && lastPlaces.found !== undefined ? lastPlaces : null;
+  suggested = matchProspectProducts(pr, places);
+  picked = new Set(Object.keys(suggested));
+  document.title = (pr.name || 'Proposal') + ' \u2014 Website Health Check';
+
+  $('#report').innerHTML =
+    printCoverHtml(lastAudit, author, null) +
+    '<div class="report-head"><div>' +
+      '<h2>' + esc(pr.name || 'New prospect') + '</h2>' +
+      '<div class="when">Checked ' + new Date().toLocaleString() + ' &middot; no website found</div>' +
+    '</div><div class="actions"><button onclick="window.print()">Save as PDF</button></div></div>' +
+
+    '<div id="pitchSlot"></div>' +
+    bylineHtml(author, null) +
+    '<div id="quoteSlot"></div>' +
+    '<div id="mailSlot"></div>' +
+
+    '<div class="sharebar" id="sharebar">' +
+      '<h4>Share this with the customer</h4>' +
+      '<p>Saves it exactly as it is now, with your name on it, at a permanent link.</p>' +
+      '<div class="link"><button type="button" id="saveBtn">Save &amp; create link</button></div>' +
+      '<p class="note" id="saveNote"></p>' +
+    '</div>' +
+
+    prospectHtml(pr, places, true) +
+    (places ? marketingHtml(lastAudit, places) : '') +
+    disclaimerHtml(true) +
+    printFootHtml();
+
+  $('#report').classList.add('on');
+  renderPitch();
+  renderQuote();
+  wireSave();
+  buildSectionNav($('#report'));
+  $('#report').scrollIntoView({
+    behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block:'start' });
+}
 
 /* ── scan ── */
 $('#form').addEventListener('submit', async e => {
@@ -164,7 +303,7 @@ $('#form').addEventListener('submit', async e => {
   $('#error').classList.remove('on');
   $('#report').classList.remove('on');
   $('#status').classList.add('on');
-  lastAudit = null; lastPsi = null; lastPlaces = null;
+  lastAudit = null; lastPsi = null; lastPlaces = null; suggested = {}; picked = new Set(); quote = { prices:{}, terms:{}, intro:'', total:'' };
 
   const steps = ['Reading the page\u2026','Checking the sitemap\u2026','Looking for a blog feed\u2026','Checking the domain\u2026'];
   let i = 0;
@@ -183,6 +322,7 @@ $('#form').addEventListener('submit', async e => {
     renderLive();
     runPsi(data.finalUrl);
     runPlaces(data.business);
+    runCrawl(data.finalUrl, data.freshness && data.freshness.sitemapUrl);
   } catch (err) {
     $('#error').innerHTML = '<strong>The check did not finish.</strong>' + esc(err.message || 'Something went wrong.');
     $('#error').classList.add('on');
@@ -197,7 +337,10 @@ function renderLive(){
   const d = lastAudit;
   const host = new URL(d.finalUrl).hostname;
 
+  document.title = host + ' — Website Health Check';
+
   $('#report').innerHTML =
+    printCoverHtml(d, author, null) +
     '<div class="report-head"><div>' +
       '<h2>' + esc(host) + '</h2>' +
       '<div class="when">Checked ' + new Date(d.scannedAt).toLocaleString() +
@@ -206,7 +349,15 @@ function renderLive(){
       '<div class="actions"><button onclick="window.print()">Save as PDF</button></div>' +
     '</div>' +
 
+    '<div id="pitchSlot"></div>' +
+
+    complianceHtml(d, true) +
+
     bylineHtml(author, null) +
+
+    '<div id="quoteSlot"></div>' +
+
+    '<div id="mailSlot"></div>' +
 
     '<div class="sharebar" id="sharebar">' +
       '<h4>Share this with the customer</h4>' +
@@ -221,44 +372,181 @@ function renderLive(){
 
     '<div id="mktgSlot"><div class="sect"><div class="pending"><span class="dot"></span>Checking the Google business listing\u2026</div></div></div>' +
 
+    '<div id="seoSlot">' + seoDetailHtml(d, null) + '</div>' +
+
+    infraHtml(d) +
+
     '<div id="psiSlot"><div class="sect">' +
       '<h3>Speed and experience, measured by Google</h3>' +
       '<div class="pending"><span class="dot"></span>Running Google\u2019s Lighthouse test. This usually takes 15 to 30 seconds.</div>' +
     '</div></div>' +
 
-    disclaimerHtml();
+    disclaimerHtml(true) +
+    printFootHtml();
 
   $('#report').classList.add('on');
+  renderPitch();
   wireSave();
+  buildSectionNav($('#report'));
   $('#report').scrollIntoView({
     behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth',
     block: 'start'
   });
 }
 
-function renderFit(){
-  const slot = $('#fitSlot');
-  if (slot && lastAudit) slot.innerHTML = fitHtml(lastAudit, lastPsi, lastPlaces && lastPlaces.found !== undefined ? lastPlaces : null);
-}
+function renderPitch(){
+  const slot = $('#pitchSlot');
+  if (!slot || !lastAudit) return;
+  suggested = matchProducts(lastAudit, lastPsi, lastPlaces && lastPlaces.found !== undefined ? lastPlaces : null);
 
-async function runPlaces(business){
-  lastPlaces = await fetchPlaces(business);
-  renderFit();
-  const slot = $('#mktgSlot');
-  if (!slot) return;
-  if (lastPlaces && lastPlaces.error && !lastPlaces.notConfigured){
-    // Still show the rest of the marketing gaps; only the listing part is missing.
-    slot.innerHTML = marketingHtml(lastAudit, null);
-    return;
+  // Keep anything the guide ticked by hand; add newly matched ones.
+  const manual = new Set([...picked].filter(id => !slot.dataset.autoIds?.split(',').includes(id)));
+  slot.dataset.autoIds = Object.keys(suggested).join(',');
+  slot.innerHTML = pitchPanelHtml(suggested);
+  picked = new Set([...Object.keys(suggested), ...manual]);
+
+  // quote fields live under the product list
+  const panel = slot.querySelector('.pitch');
+  if (panel){
+    const f = document.createElement('div');
+    f.className = 'qfields';
+    f.innerHTML =
+      '<label for="qIntro">Note to the customer (optional)</label>' +
+      '<textarea id="qIntro" rows="3" placeholder="Thanks for your time today. Here is what we talked through."></textarea>' +
+      '<label for="qTotal">Estimated total (optional)</label>' +
+      '<input type="text" id="qTotal" placeholder="e.g. $146.97/mo plus $499 one-time">';
+    const m = document.createElement('div');
+    m.className = 'modes';
+    m.innerHTML =
+      '<button type="button" data-mode="report" class="sel">Export as report</button>' +
+      '<button type="button" data-mode="proposal">Export as proposal</button>';
+    panel.querySelector('footer').before(f, m);
+
+    $('#qIntro').value = quote.intro;
+    $('#qTotal').value = quote.total;
+    $('#qIntro').addEventListener('input', e => { quote.intro = e.target.value; renderQuote(); });
+    $('#qTotal').addEventListener('input', e => { quote.total = e.target.value; renderQuote(); });
+    m.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+      exportMode = b.dataset.mode;
+      m.querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b));
+      document.body.classList.toggle('proposal-mode', exportMode === 'proposal');
+    }));
+    document.body.classList.toggle('proposal-mode', exportMode === 'proposal');
   }
-  slot.innerHTML = marketingHtml(lastAudit, lastPlaces && lastPlaces.found !== undefined ? lastPlaces : null);
+
+  slot.querySelectorAll('.pchk').forEach(cb => {
+    cb.checked = picked.has(cb.value);
+    const item = cb.closest('.pitem');
+    if (item) item.classList.toggle('on', cb.checked);
+    cb.addEventListener('change', () => {
+      if (cb.checked) picked.add(cb.value); else picked.delete(cb.value);
+      if (item) item.classList.toggle('on', cb.checked);
+      updatePitchCount();
+      renderQuote();
+    });
+  });
+
+  slot.querySelectorAll('.pprice').forEach(inp => {
+    inp.value = quote.prices[inp.dataset.for] || '';
+    inp.addEventListener('input', () => {
+      quote.prices[inp.dataset.for] = inp.value;
+      renderQuote();
+    });
+  });
+
+  slot.querySelectorAll('.pterm').forEach(sel => {
+    sel.value = quote.terms[sel.dataset.for] || '';
+    sel.addEventListener('change', () => {
+      quote.terms[sel.dataset.for] = sel.value;
+      renderQuote();
+    });
+  });
+  updatePitchCount();
 }
 
-async function runPsi(url){
-  lastPsi = await fetchPsi(url);
-  const slot = $('#psiSlot');
-  if (slot) slot.innerHTML = psiHtml(lastPsi);
-  renderFit();
+function renderQuote(){
+  const slot = $('#quoteSlot');
+  if (slot) slot.innerHTML = quoteHtml([...picked], quote, author);
+  refreshMail();
+}
+
+/* ── follow-up email ── */
+function mountMail(){
+  const slot = $('#mailSlot');
+  if (!slot || slot.dataset.ready) return;
+  slot.innerHTML = emailDraftHtml(lastAudit);
+  slot.dataset.ready = '1';
+
+  slot.querySelectorAll('.mseg').forEach(seg => {
+    seg.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+      mail[seg.dataset.group] = b.dataset.val;
+      seg.querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b));
+      mailEdited = false;
+      refreshMail();
+    }));
+  });
+
+  [['tgFind','findings'],['tgPrice','pricing'],['tgLead','lead']].forEach(([id,key]) => {
+    const el = $('#' + id);
+    if (!el) return;
+    el.addEventListener('change', () => {
+      mail.opts[key] = el.checked;
+      mailEdited = false;
+      refreshMail();
+    });
+  });
+
+  $('#mCust').addEventListener('input', () => { mailEdited = false; refreshMail(); });
+
+  // once they type in the draft, stop overwriting their words
+  $('#mSubj').addEventListener('input', () => { mailEdited = true; });
+  $('#mBody').addEventListener('input', () => { mailEdited = true; countWords(); });
+  $('#mReset').addEventListener('click', () => { mailEdited = false; refreshMail(); });
+
+  const flash = (btn, txt) => {
+    const old = btn.textContent; btn.textContent = txt;
+    setTimeout(() => { btn.textContent = old; }, 1700);
+  };
+  const copy = async (text, btn) => {
+    try { await navigator.clipboard.writeText(text); flash(btn, 'Copied'); }
+    catch { flash(btn, 'Copy failed'); }
+  };
+  $('#mCopyAll').addEventListener('click', e =>
+    copy('Subject: ' + $('#mSubj').value + '\n\n' + $('#mBody').value, e.target));
+  $('#mCopyBody').addEventListener('click', e => copy($('#mBody').value, e.target));
+
+  $('#mOpen').addEventListener('click', () => {
+    const href = 'mailto:?subject=' + encodeURIComponent($('#mSubj').value) +
+                 '&body=' + encodeURIComponent($('#mBody').value);
+    // mail apps truncate very long mailto links, so warn rather than lose text
+    if (href.length > 1900){
+      $('#mNote').innerHTML = '<b>That draft is long for a mailto link.</b> Use Copy subject and message instead, then paste into a new email.';
+      $('#mNote').classList.add('warn');
+      return;
+    }
+    location.href = href;
+  });
+}
+
+function countWords(){
+  const el = $('#mWords'), b = $('#mBody');
+  if (!el || !b) return;
+  const n = (b.value.trim().match(/\S+/g) || []).length;
+  el.textContent = n + ' words' + (n > 260 ? ', long for a first email' : '');
+  el.classList.toggle('warnw', n > 260);
+}
+
+function refreshMail(){
+  if (!lastAudit) return;
+  mountMail();
+  if (mailEdited) return;
+  const cust = $('#mCust') ? $('#mCust').value : '';
+  const out = buildEmail({ audit:lastAudit, ids:[...picked], quote:quote, author:author,
+    scenario:mail.scenario, tone:mail.tone, length:mail.length,
+    opts:mail.opts, customer:cust, link:shareLink });
+  if ($('#mSubj')) $('#mSubj').value = out.subject;
+  if ($('#mBody')) $('#mBody').value = out.body;
+  countWords();
 }
 
 /* ── save & share ── */
@@ -271,12 +559,17 @@ function wireSave(){
     try {
       const res = await fetch(SAVE_ENDPOINT, {
         method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({ audit: lastAudit, psi: lastPsi, places: lastPlaces, author: author })
+        body: JSON.stringify({ audit: lastAudit, psi: lastPsi, places: lastPlaces, crawl: lastCrawl,
+          prospect: lastAudit && lastAudit.prospect ? lastAudit.prospect : null,
+          products: [...picked], quote: quote, mode: exportMode, author: author })
       });
       const out = await readJson(res, 'save');
       if (out.error) throw new Error(out.error);
 
       const link = location.origin + '/r/' + out.id;
+      shareLink = link;
+      mailEdited = false;
+      refreshMail();
       $('#sharebar').innerHTML =
         '<h4>Link ready</h4>' +
         '<p>This report is frozen as of now. The customer sees exactly what you see.</p>' +
@@ -305,6 +598,15 @@ function wireSave(){
 /* ── boot ── */
 author = loadAuthor();
 if (author && author.name) showTool(); else showGate();
+
+// The Chrome extension opens /?url=... so the scan starts without retyping.
+(function(){
+  const pre = new URLSearchParams(location.search).get('url');
+  if (!pre) return;
+  try { $('#url').value = new URL(pre).hostname + new URL(pre).pathname.replace(/\/$/,''); }
+  catch { $('#url').value = pre; }
+  if (author && author.name) $('#form').requestSubmit();
+})();
 </script>
 <script>
 // Printing should never hide folded detail.

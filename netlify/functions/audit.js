@@ -3,6 +3,7 @@
 
 const dns = require('dns').promises;
 const net = require('net');
+const tls = require('tls');
 
 const FETCH_TIMEOUT_MS = 9000;      // main page fetch
 const PROBE_TIMEOUT_MS = 3500;      // sitemap / feed / robots probes
@@ -410,6 +411,7 @@ async function analyzeFreshness(origin, html, headers) {
   const candidates = [];
   if (robots && !/<html/i.test(robots.text)) {
     out.robotsTxt = true;
+    out.robotsBody = robots.text.slice(0, 4000);
     const refs = [...robots.text.matchAll(/^\s*sitemap:\s*(\S+)/gim)].map(m => m[1]);
     if (refs.length) { out.sitemapInRobots = refs[0]; candidates.push(...refs); }
   }
@@ -712,9 +714,810 @@ async function analyzeArchive(domain){
 }
 
 /* ────────────────────────────────────────────
+   Who hosts what (free — DNS, reverse DNS, IP RDAP)
+   ──────────────────────────────────────────── */
+
+// Matched against nameservers, reverse-DNS names, IP network owner and MX hosts.
+const PROVIDERS = [
+  [/secureserver\.net|domaincontrol\.com|godaddy/i,        'GoDaddy'],
+  [/cloudflare/i,                                           'Cloudflare'],
+  [/amazonaws|aws\.?dns|awsdns/i,                           'Amazon Web Services'],
+  [/cloudfront/i,                                           'Amazon CloudFront'],
+  [/googleusercontent|google(?:hosted|domains)?|1e100\.net|gcp/i, 'Google Cloud'],
+  [/azure|microsoft|msedge|trafficmanager/i,                'Microsoft Azure'],
+  [/wpengine/i,                                             'WP Engine'],
+  [/kinsta/i,                                               'Kinsta'],
+  [/bluehost/i,                                             'Bluehost'],
+  [/hostgator|websitewelcome/i,                             'HostGator'],
+  [/siteground/i,                                           'SiteGround'],
+  [/dreamhost/i,                                            'DreamHost'],
+  [/inmotionhosting/i,                                      'InMotion Hosting'],
+  [/a2hosting/i,                                            'A2 Hosting'],
+  [/hostinger|hostinger\.com/i,                             'Hostinger'],
+  [/namecheap|registrar-servers|web-hosting\.com/i,         'Namecheap'],
+  [/networksolutions|worldnic/i,                            'Network Solutions'],
+  [/register\.com/i,                                        'Register.com'],
+  [/ionos|1and1|1&1/i,                                      'IONOS'],
+  [/liquidweb/i,                                            'Liquid Web'],
+  [/rackspace/i,                                            'Rackspace'],
+  [/digitalocean/i,                                         'DigitalOcean'],
+  [/linode|akamai/i,                                        'Akamai / Linode'],
+  [/\bovh\b/i,                                              'OVH'],
+  [/hetzner/i,                                              'Hetzner'],
+  [/netlify/i,                                              'Netlify'],
+  [/vercel|zeit/i,                                          'Vercel'],
+  [/github\.io|github\.com/i,                               'GitHub Pages'],
+  [/squarespace/i,                                          'Squarespace'],
+  [/wixdns|wix\.com|wixsite/i,                              'Wix'],
+  [/shopify/i,                                              'Shopify'],
+  [/weebly|editmysite/i,                                    'Weebly'],
+  [/fastly/i,                                               'Fastly'],
+  [/sucuri/i,                                               'Sucuri'],
+  [/incapsula|imperva/i,                                    'Imperva'],
+  [/wordpress\.com|automattic|wp\.com/i,                    'WordPress.com'],
+  [/duda|cdn-website/i,                                     'Duda'],
+  [/web\.com/i,                                             'Web.com'],
+  [/tucows|opensrs/i,                                       'Tucows']
+];
+
+const MAIL_PROVIDERS = [
+  [/aspmx.*google|googlemail|google\.com$/i,                'Google Workspace'],
+  [/mail\.protection\.outlook\.com|outlook\.com$/i,         'Microsoft 365'],
+  [/secureserver\.net/i,                                    'GoDaddy Email'],
+  [/zoho/i,                                                 'Zoho Mail'],
+  [/proofpoint|pphosted/i,                                  'Proofpoint'],
+  [/mimecast/i,                                             'Mimecast'],
+  [/messagingengine|fastmail/i,                             'Fastmail'],
+  [/mailgun|sendgrid|mandrill/i,                            'a transactional mail service'],
+  [/titan\.email|flockmail/i,                               'Titan Email'],
+  [/yandex/i,                                               'Yandex Mail'],
+  [/improvmx|forwardemail/i,                                'a mail forwarder']
+];
+
+function matchProvider(table, ...candidates){
+  const hay = candidates.filter(Boolean).join(' ');
+  if (!hay) return null;
+  for (const [re, name] of table) if (re.test(hay)) return name;
+  return null;
+}
+
+function detectCdn(headers){
+  const h = k => headers.get(k) || '';
+  if (h('cf-ray') || /cloudflare/i.test(h('server'))) return 'Cloudflare';
+  if (h('x-amz-cf-id') || /cloudfront/i.test(h('via'))) return 'Amazon CloudFront';
+  if (/fastly/i.test(h('x-served-by') + h('via') + h('x-cache'))) return 'Fastly';
+  if (h('x-akamai-transformed') || /akamai/i.test(h('server') + h('via'))) return 'Akamai';
+  if (/sucuri/i.test(h('server') + h('x-sucuri-id'))) return 'Sucuri';
+  if (/incap_ses|visid_incap/i.test(h('set-cookie'))) return 'Imperva';
+  if (h('x-nf-request-id') || /netlify/i.test(h('server'))) return 'Netlify';
+  if (h('x-vercel-id')) return 'Vercel';
+  if (/bunnycdn|bunny/i.test(h('server'))) return 'Bunny CDN';
+  if (/keycdn/i.test(h('server'))) return 'KeyCDN';
+  return null;
+}
+
+async function analyzeInfra(hostname, headers, registrarName){
+  const out = {
+    ip: null, reverseDns: null,
+    hostingProvider: null, networkOwner: null,
+    dnsProvider: null, nameservers: [],
+    emailProvider: null, mxHosts: [], hasEmail: false,
+    cdn: detectCdn(headers),
+    registrar: registrarName || null,
+    allOneProvider: false
+  };
+  if (outOfTime()) return out;
+
+  const bare = hostname.replace(/^www\./i, '');
+
+  // DNS lookups run together; each failure is survivable on its own.
+  const [addr, ns, mx] = await Promise.all([
+    dns.lookup(hostname).catch(() => null),
+    dns.resolveNs(bare).catch(() => []),
+    dns.resolveMx(bare).catch(() => [])
+  ]);
+
+  if (addr && addr.address){
+    out.ip = addr.address;
+    const ptr = await dns.reverse(addr.address).catch(() => []);
+    out.reverseDns = ptr.length ? ptr[0] : null;
+  }
+
+  out.nameservers = (ns || []).map(n => n.toLowerCase()).slice(0, 6);
+  out.dnsProvider = matchProvider(PROVIDERS, out.nameservers.join(' '));
+
+  out.mxHosts = (mx || []).sort((a,b) => a.priority - b.priority)
+    .map(r => (r.exchange || '').toLowerCase()).filter(Boolean).slice(0, 5);
+  out.hasEmail = out.mxHosts.length > 0;
+  out.emailProvider = matchProvider(MAIL_PROVIDERS, out.mxHosts.join(' '));
+
+  // Who owns the IP block the site actually sits on.
+  if (out.ip && !outOfTime()){
+    try {
+      const res = await fetch(`https://rdap.org/ip/${encodeURIComponent(out.ip)}`, {
+        redirect: 'follow',
+        headers: { 'User-Agent': UA, 'Accept': 'application/rdap+json' },
+        signal: AbortSignal.timeout(Math.min(3500, Math.max(500, msLeft())))
+      });
+      if (res.ok){
+        const j = await res.json();
+        const entityNames = (j.entities || []).map(e =>
+          (e.vcardArray?.[1] || []).find(f => f[0] === 'fn')?.[3] || e.handle || ''
+        ).filter(Boolean);
+        out.networkOwner = j.name || entityNames[0] || null;
+      }
+    } catch {}
+  }
+
+  out.hostingProvider = matchProvider(PROVIDERS, out.reverseDns, out.networkOwner)
+    || out.cdn || null;
+
+  // Everything under one roof is a very different conversation from four vendors.
+  const set = [out.hostingProvider, out.dnsProvider, out.registrar].filter(Boolean);
+  out.allOneProvider = set.length >= 2 && new Set(set).size === 1;
+
+  return out;
+}
+
+/* ────────────────────────────────────────────
+   SSL certificate (free — read it off the handshake)
+   ──────────────────────────────────────────── */
+async function analyzeTls(hostname, isHttps){
+  const out = {
+    checked: false, valid: null, issuer: null, issuerOrg: null,
+    subject: null, validFrom: null, validTo: null, daysRemaining: null,
+    selfSigned: false, hostnameMatches: null, protocol: null,
+    altNames: [], problem: null, freeCert: null
+  };
+  if (!isHttps || outOfTime()) return out;
+
+  return await new Promise(resolve => {
+    let settled = false;
+    const done = () => { if (!settled){ settled = true; resolve(out); } };
+    const budget = Math.min(5000, Math.max(800, msLeft()));
+    const timer = setTimeout(() => { try { socket.destroy(); } catch {} done(); }, budget);
+
+    // rejectUnauthorized stays false on purpose: an expired or mismatched
+    // certificate is exactly what we want to report on, not throw away.
+    const socket = tls.connect({
+      host: hostname, port: 443, servername: hostname,
+      rejectUnauthorized: false, timeout: budget
+    }, () => {
+      try {
+        const cert = socket.getPeerCertificate(false);
+        out.checked = true;
+        out.protocol = socket.getProtocol();
+        out.hostnameMatches = !socket.authorizationError
+          || !/hostname|altname|common name/i.test(socket.authorizationError);
+        out.valid = socket.authorized;
+        if (socket.authorizationError) out.problem = String(socket.authorizationError);
+
+        if (cert && cert.valid_to){
+          out.issuer    = cert.issuer?.CN || null;
+          out.issuerOrg = cert.issuer?.O  || null;
+          out.subject   = cert.subject?.CN || null;
+          out.validFrom = new Date(cert.valid_from).toISOString();
+          out.validTo   = new Date(cert.valid_to).toISOString();
+          out.daysRemaining = Math.floor((Date.parse(cert.valid_to) - Date.now()) / 864e5);
+          out.selfSigned = !!(cert.issuer && cert.subject &&
+            cert.issuer.CN === cert.subject.CN && cert.issuer.O === cert.subject.O);
+          out.altNames = String(cert.subjectaltname || '')
+            .split(/,\s*/).map(s => s.replace(/^DNS:/, '')).filter(Boolean).slice(0, 8);
+          out.freeCert = /let's encrypt|zerossl|cpanel, inc|google trust services/i
+            .test([out.issuer, out.issuerOrg].filter(Boolean).join(' '));
+        }
+      } catch (e) {
+        out.problem = e.message || 'Could not read the certificate.';
+      }
+      clearTimeout(timer);
+      try { socket.end(); } catch {}
+      done();
+    });
+
+    socket.on('error', e => {
+      out.checked = true;
+      out.valid = false;
+      out.problem = e.message || 'The secure connection failed.';
+      clearTimeout(timer);
+      done();
+    });
+    socket.on('timeout', () => { try { socket.destroy(); } catch {} clearTimeout(timer); done(); });
+  });
+}
+
+/* ────────────────────────────────────────────
+   Technology stack (free — Wappalyzer-style fingerprinting)
+
+   Wappalyzer's own ruleset went closed-source in 2023 and its API is a paid
+   product. These signatures are our own, and deliberately weighted toward
+   things that change a sales conversation rather than developer trivia.
+   ──────────────────────────────────────────── */
+const TECH = [
+  // category, label, regex
+  ['Analytics', 'Google Analytics 4',      /gtag\/js\?id=G-|googletagmanager\.com\/gtag/i],
+  ['Analytics', 'Universal Analytics',     /google-analytics\.com\/analytics\.js|ga\(['"]create/i],
+  ['Analytics', 'Google Tag Manager',      /googletagmanager\.com\/gtm\.js|GTM-[A-Z0-9]{4,}/],
+  ['Analytics', 'Microsoft Clarity',       /clarity\.ms\/tag/i],
+  ['Analytics', 'Hotjar',                  /static\.hotjar\.com|hjSiteSettings/i],
+  ['Analytics', 'Plausible',               /plausible\.io\/js/i],
+  ['Analytics', 'Fathom',                  /cdn\.usefathom\.com/i],
+  ['Analytics', 'Matomo',                  /matomo\.js|piwik\.js/i],
+
+  ['Advertising', 'Meta Pixel',            /connect\.facebook\.net\/[^"']*fbevents|fbq\(['"]init/i],
+  ['Advertising', 'Google Ads tag',        /googleadservices\.com|gtag\/js\?id=AW-/i],
+  ['Advertising', 'TikTok Pixel',          /analytics\.tiktok\.com/i],
+  ['Advertising', 'LinkedIn Insight',      /snap\.licdn\.com\/li\.lms-analytics/i],
+  ['Advertising', 'Pinterest Tag',         /ct\.pinterest\.com|pintrk\(/i],
+  ['Advertising', 'Microsoft Ads UET',     /bat\.bing\.com\/bat\.js|uetq/i],
+
+  ['Email marketing', 'Mailchimp',         /list-manage\.com|mc\.us\d+\.list-manage|chimpstatic/i],
+  ['Email marketing', 'Klaviyo',           /klaviyo\.com\/onsite|static\.klaviyo/i],
+  ['Email marketing', 'Constant Contact',  /ctctcdn\.com|constantcontact/i],
+  ['Email marketing', 'ConvertKit',        /convertkit\.com|ck\.page/i],
+  ['Email marketing', 'ActiveCampaign',    /activehosted\.com|prism\.app-us1/i],
+  ['Email marketing', 'HubSpot',           /js\.hs-scripts\.com|hs-analytics\.net/i],
+  ['Email marketing', 'Omnisend',          /omnisend\.com|omnisnippet/i],
+  ['Email marketing', 'Brevo',             /sibautomation|brevo\.com|sendinblue/i],
+
+  ['Chat & support', 'Intercom',           /widget\.intercom\.io|intercomSettings/i],
+  ['Chat & support', 'Tawk.to',            /embed\.tawk\.to/i],
+  ['Chat & support', 'Crisp',              /client\.crisp\.chat/i],
+  ['Chat & support', 'Zendesk',            /static\.zdassets\.com|zendesk\.com\/embeddable/i],
+  ['Chat & support', 'LiveChat',           /cdn\.livechatinc\.com/i],
+  ['Chat & support', 'Tidio',              /code\.tidio\.co/i],
+  ['Chat & support', 'Drift',              /js\.driftt\.com/i],
+  ['Chat & support', 'Podium',             /podium\.com\/widget|connect\.podium/i],
+  ['Chat & support', 'Facebook Messenger', /connect\.facebook\.net[^"']*customerchat/i],
+
+  ['Booking', 'Calendly',                  /calendly\.com/i],
+  ['Booking', 'Acuity Scheduling',         /acuityscheduling\.com/i],
+  ['Booking', 'Square Appointments',       /squareup\.com\/appointments|square\.site\/book/i],
+  ['Booking', 'Mindbody',                  /mindbodyonline\.com/i],
+  ['Booking', 'Vagaro',                    /vagaro\.com/i],
+  ['Booking', 'Booksy',                    /booksy\.com/i],
+  ['Booking', 'Setmore',                   /setmore\.com/i],
+  ['Booking', 'OpenTable',                 /opentable\.com\/(widget|restref)/i],
+  ['Booking', 'Resy',                      /resy\.com\/(widget|cities)/i],
+  ['Booking', 'Housecall Pro',             /housecallpro\.com/i],
+  ['Booking', 'Jobber',                    /getjobber\.com|jobber\.com\/book/i],
+
+  ['Payments & store', 'Shopify',          /cdn\.shopify\.com|Shopify\.theme/i],
+  ['Payments & store', 'WooCommerce',      /woocommerce|wc-ajax/i],
+  ['Payments & store', 'Stripe',           /js\.stripe\.com/i],
+  ['Payments & store', 'PayPal',           /paypal\.com\/sdk|paypalobjects/i],
+  ['Payments & store', 'Square',           /squarecdn\.com|js\.squareup\.com/i],
+  ['Payments & store', 'Toast',            /toasttab\.com/i],
+  ['Payments & store', 'Clover',           /clover\.com\/online-ordering/i],
+  ['Payments & store', 'GoDaddy Payments', /poynt\.net|godaddy\.com\/payments/i],
+
+  ['Reviews', 'Trustpilot',                /widget\.trustpilot\.com/i],
+  ['Reviews', 'Yotpo',                     /staticw2\.yotpo\.com|yotpo\.com\/widget/i],
+  ['Reviews', 'Birdeye',                   /birdeye\.com/i],
+  ['Reviews', 'Judge.me',                  /judge\.me/i],
+  ['Reviews', 'Google Reviews widget',     /elfsight[^"']*google-reviews|reviewsonmywebsite/i],
+
+  ['Page builder', 'Elementor',            /elementor-frontend|\/elementor\//i],
+  ['Page builder', 'Divi',                 /et_pb_|\/themes\/Divi\//i],
+  ['Page builder', 'WPBakery',             /js_composer|vc_row/i],
+  ['Page builder', 'Beaver Builder',       /fl-builder/i],
+  ['Page builder', 'Gutenberg blocks',     /wp-block-[a-z]/i],
+
+  ['Framework', 'React',                   /react(?:-dom)?(?:\.production)?\.min\.js|__REACT_DEVTOOLS|data-reactroot/i],
+  ['Framework', 'Next.js',                 /\/_next\/static/i],
+  ['Framework', 'Vue',                     /vue(?:\.runtime)?\.min\.js|data-v-[0-9a-f]{8}/i],
+  ['Framework', 'Angular',                 /ng-version=|angular(?:\.min)?\.js/i],
+  ['Framework', 'jQuery',                  /jquery[.-]?\d|jquery(?:\.min)?\.js/i],
+  ['Framework', 'Bootstrap',               /bootstrap(?:\.min)?\.(?:css|js)/i],
+  ['Framework', 'Tailwind CSS',            /tailwind(?:\.min)?\.css|cdn\.tailwindcss/i],
+
+  ['Accessibility', 'accessiBe',           /acsbapp\.com|accessibe\.com/i],
+  ['Accessibility', 'UserWay',             /userway\.org/i],
+  ['Accessibility', 'AudioEye',            /audioeye\.com/i],
+
+  ['CRM', 'Salesforce',                    /force\.com|salesforce\.com\/embedded/i],
+  ['CRM', 'Zoho',                          /zohopublic|zoho\.com\/crm/i],
+
+  ['Maps & local', 'Google Maps',          /maps\.googleapis\.com|maps\.google\.com\/maps\?/i],
+  ['Maps & local', 'Mapbox',               /api\.mapbox\.com/i]
+];
+
+function analyzeStack(html, headers){
+  const hay = html + '\n' + [...headers].map(([k,v]) => k + ': ' + v).join('\n');
+  const byCategory = {};
+  const flat = [];
+
+  for (const [cat, label, re] of TECH){
+    if (!re.test(hay)) continue;
+    (byCategory[cat] ||= []).push(label);
+    flat.push({ category: cat, name: label });
+  }
+
+  // Deduplicate overlapping analytics claims: GA4 supersedes Universal.
+  if (byCategory['Analytics']?.includes('Google Analytics 4')){
+    byCategory['Analytics'] = byCategory['Analytics'].filter(x => x !== 'Universal Analytics');
+  }
+
+  const has = cat => (byCategory[cat] || []).length > 0;
+  return {
+    count: flat.length,
+    categories: byCategory,
+    technologies: flat.slice(0, 40),
+    // the gaps that matter commercially
+    hasAnalytics: has('Analytics'),
+    hasAdPixel: has('Advertising'),
+    hasEmailTool: has('Email marketing'),
+    hasChat: has('Chat & support'),
+    hasBooking: has('Booking'),
+    hasStore: has('Payments & store'),
+    hasReviews: has('Reviews'),
+    // spending on ads with nothing measuring the result
+    adsWithoutAnalytics: has('Advertising') && !has('Analytics')
+  };
+}
+
+/* ────────────────────────────────────────────
+   Brand protection: who owns the matching extensions
+   DNS first (fast), then RDAP only for the ones that did not resolve, to tell
+   "nobody has it" apart from "registered but parked".
+   ──────────────────────────────────────────── */
+const BRAND_TLDS = ['com','net','org','co','biz','info','us','shop','online','store'];
+
+async function analyzeBrandDomains(hostname){
+  const out = { checked:false, base:null, owned:[], taken:[], available:[], unknown:[], note:null };
+  if (outOfTime()) return out;
+
+  const reg = registrableDomain(hostname.replace(/^www\./i, ''));
+  const dot = reg.indexOf('.');
+  if (dot < 1) return out;
+  const base = reg.slice(0, dot);
+  const ownTld = reg.slice(dot + 1);
+  out.base = base;
+
+  // Their own extension first, then the ones a small business would care about.
+  const candidates = BRAND_TLDS.filter(t => t !== ownTld).slice(0, 8);
+  if (!candidates.length) return out;
+
+  const names = candidates.map(t => `${base}.${t}`);
+
+  // Does it resolve? Resolving is proof it is taken and in use.
+  const resolved = await Promise.all(names.map(async n => {
+    try { const r = await dns.resolve4(n); return r && r.length ? n : null; }
+    catch { return null; }
+  }));
+
+  const live = new Set(resolved.filter(Boolean));
+  const toProbe = names.filter(n => !live.has(n)).slice(0, 6);
+
+  // Not resolving could mean unregistered, or registered and parked. RDAP settles it.
+  const probes = await Promise.all(toProbe.map(async n => {
+    if (outOfTime()) return [n, 'unknown'];
+    try {
+      const res = await fetch(`https://rdap.org/domain/${encodeURIComponent(n)}`, {
+        redirect: 'follow',
+        headers: { 'User-Agent': UA, 'Accept': 'application/rdap+json' },
+        signal: AbortSignal.timeout(Math.min(3000, Math.max(400, msLeft())))
+      });
+      if (res.status === 404) return [n, 'available'];
+      if (res.ok) return [n, 'registered'];
+      return [n, 'unknown'];
+    } catch { return [n, 'unknown']; }
+  }));
+
+  for (const n of names){
+    if (live.has(n)) { out.taken.push(n); continue; }
+    const hit = probes.find(p => p[0] === n);
+    if (!hit) { out.unknown.push(n); continue; }
+    if (hit[1] === 'available') out.available.push(n);
+    else if (hit[1] === 'registered') out.taken.push(n);
+    else out.unknown.push(n);
+  }
+
+  out.checked = out.available.length + out.taken.length > 0;
+  out.owned = [reg];
+  if (out.unknown.length) out.note = 'Some extensions could not be checked.';
+  return out;
+}
+
+/* ────────────────────────────────────────────
+   Regulated industry detection
+
+   This answers "is this likely a covered entity and are there observable
+   risks", NOT "are they compliant". Compliance is BAAs, risk analyses,
+   training, policies and access controls, none of which is visible from
+   outside a website. Nothing here produces a compliance verdict.
+   ──────────────────────────────────────────── */
+
+// Provider types whose records are PHI when billed electronically.
+const CLINICAL_TERMS = [
+  'dentist','dental','orthodont','endodont','periodont','oral surgeon',
+  'chiropract','physical therapy','physiotherap','occupational therapy',
+  'pediatric','dermatolog','optometr','ophthalmolog','audiolog',
+  'psychiatr','psycholog','therapist','counseling','counselling','behavioral health',
+  'mental health','substance abuse treatment','addiction treatment',
+  'primary care','family practice','family medicine','internal medicine',
+  'urgent care','walk-in clinic','medical clinic','medical center','physician',
+  'surgeon','surgical','cardiolog','oncolog','neurolog','orthopedic','orthopaedic',
+  'podiatr','urolog','gastroenterolog','rheumatolog','endocrinolog','nephrolog',
+  'obstetric','gynecolog','ob/gyn','fertility clinic','midwife',
+  'nurse practitioner','physician assistant','medical practice','health clinic',
+  'home health','hospice','nursing home','assisted living','skilled nursing',
+  'pharmacy','pharmacist','medical laborator','pathology lab','diagnostic imaging',
+  'radiolog','sleep clinic','dialysis','infusion center','wound care',
+  'allerg','immunolog','pulmonolog','hematolog','speech therapy','speech patholog'
+];
+
+// Suggests they bill insurance electronically, which is what pulls a provider
+// into covered-entity status. A cash-only practice may not be one.
+const BILLING_TERMS = [
+  'insurance accepted','we accept most insurance','accepts insurance','in-network',
+  'out-of-network','medicare','medicaid','copay','co-pay','deductible',
+  'insurance verification','file a claim','bill your insurance','cigna','aetna',
+  'blue cross','unitedhealthcare','humana','tricare'
+];
+
+const PATIENT_TERMS = [
+  'patient portal','new patient','patient forms','patient login','our patients',
+  'book an appointment','request an appointment','schedule an appointment',
+  'telehealth','telemedicine','notice of privacy practices','hipaa',
+  'prescription','refill','medical records','health history','intake form'
+];
+
+// Practice-management and portal platforms. Strong signal on their own.
+const HEALTH_VENDORS = [
+  ['Epic MyChart',     /mychart|epic\.com/i],
+  ['Athenahealth',     /athenahealth/i],
+  ['NextGen',          /nextgen(?:healthcare)?\.com/i],
+  ['SimplePractice',   /simplepractice/i],
+  ['Jane App',         /janeapp\.com/i],
+  ['Kareo / Tebra',    /kareo|tebra\.com/i],
+  ['Dentrix',          /dentrix/i],
+  ['Open Dental',      /opendental/i],
+  ['Zocdoc',           /zocdoc/i],
+  ['Phreesia',         /phreesia/i],
+  ['Luma Health',      /lumahealth/i],
+  ['Solutionreach',    /solutionreach/i],
+  ['Weave',            /getweave\.com/i],
+  ['DrChrono',         /drchrono/i],
+  ['eClinicalWorks',   /eclinicalworks/i],
+  ['Practice Fusion',  /practicefusion/i],
+  ['Doxy.me',          /doxy\.me/i],
+  ['Healthie',         /gethealthie/i],
+  ['IntakeQ',          /intakeq/i],
+  ['Updox',            /updox/i]
+];
+
+// HIPAA covers people, not animals. A vet practice is not a covered entity.
+const NOT_COVERED = [
+  ['veterinar', 'Veterinary practice. Animal records are not PHI, so HIPAA does not apply.'],
+  ['animal hospital', 'Animal hospital. Animal records are not PHI, so HIPAA does not apply.'],
+  ['pet clinic', 'Pet clinic. Animal records are not PHI, so HIPAA does not apply.'],
+  ['personal train', 'Fitness business. Generally not a covered entity unless it bills health plans.'],
+  ['yoga studio', 'Fitness business. Generally not a covered entity unless it bills health plans.'],
+  ['gym membership', 'Fitness business. Generally not a covered entity unless it bills health plans.']
+];
+
+function analyzeIndustry(html, stack, ux){
+  const text = decode(stripTags(html)).toLowerCase();
+  const raw  = html.toLowerCase();
+
+  const hit = (list, hay) => list.filter(t => hay.includes(t));
+  const clinical = hit(CLINICAL_TERMS, text).slice(0, 6);
+  const billing  = hit(BILLING_TERMS, text).slice(0, 5);
+  const patient  = hit(PATIENT_TERMS, text).slice(0, 6);
+  const vendors  = HEALTH_VENDORS.filter(([, re]) => re.test(raw)).map(([n]) => n);
+
+  const exempt = NOT_COVERED.find(([t]) => text.includes(t));
+
+  // Weighted, because one stray word should not flag a business as clinical.
+  let score = 0;
+  score += Math.min(clinical.length, 3) * 3;
+  score += Math.min(patient.length, 3) * 2;
+  score += Math.min(billing.length, 2) * 3;
+  score += vendors.length * 4;
+
+  const out = {
+    healthcare: false, confidence: 'none', score,
+    clinicalTerms: clinical, billingTerms: billing, patientTerms: patient,
+    vendors, exemptNote: exempt ? exempt[1] : null,
+    likelyCoveredEntity: false, risks: [], portalLink: null
+  };
+
+  if (exempt && score < 12) return out;
+  if (score < 6) return out;
+
+  out.healthcare = true;
+  out.confidence = score >= 14 ? 'strong' : score >= 9 ? 'likely' : 'possible';
+  // Billing or a practice-management platform is what suggests covered-entity status.
+  out.likelyCoveredEntity = billing.length > 0 || vendors.length > 0;
+
+  /* ── observable risks only ── */
+  const st = stack || {}, u = ux || {};
+
+  if (!u.https){
+    out.risks.push({ level:'high', label:'The site is not served over HTTPS',
+      detail:'Anything a visitor types, including health details, travels unencrypted.' });
+  }
+
+  const trackers = []
+    .concat(st.categories?.['Advertising'] || [])
+    .concat(st.categories?.['Analytics'] || []);
+  if (trackers.length){
+    out.risks.push({ level: (st.categories?.['Advertising']||[]).length ? 'high' : 'medium',
+      label:`Third-party tracking on a site with health content (${trackers.slice(0,3).join(', ')})`,
+      detail:'Tracking technologies on pages where patients identify themselves or describe conditions have been a focus of regulator attention and litigation in healthcare. Worth raising with whoever handles their compliance.' });
+  }
+
+  if (u.forms > 0 && !u.https){
+    out.risks.push({ level:'high', label:'A form collects information over an insecure connection',
+      detail:'Any intake or contact form here is submitting in the clear.' });
+  }
+
+  const portal = html.match(/<a\b[^>]*href\s*=\s*("([^"]*)"|'([^']*)')[^>]*>(?:(?!<\/a>)[\s\S])*?(patient portal|patient login|my ?chart|patient access)/i);
+  if (portal){
+    const href = decode(portal[2] ?? portal[3] ?? '');
+    out.portalLink = href || null;
+    if (/^http:\/\//i.test(href)){
+      out.risks.push({ level:'high', label:'The patient portal link is not secure',
+        detail:'The link points to an unencrypted address.' });
+    }
+  }
+
+  return out;
+}
+
+/* ────────────────────────────────────────────
+   Local SEO, indexability and content focus (free, mostly no extra requests)
+   ──────────────────────────────────────────── */
+
+const STOPWORDS = new Set(('a the and or but if then than that this these those of in on at to for with from by '+
+ 'is are was were be been being have has had do does did will would can could should may might must shall '+
+ 'we you they it he she i our your their its his her us them me my more most some any all no not so very '+
+ 'about into over under out up down off again further once here there when where why how what which who whom '+
+ 'as also just only own same such too s t don now get got go goes going make makes made new best great good '+
+ 'home page site website click read learn call contact us today free').split(/\s+/));
+
+const LOCAL_TYPES = /LocalBusiness|Dentist|Physician|MedicalBusiness|Plumber|Electrician|HVACBusiness|RoofingContractor|GeneralContractor|HomeAndConstructionBusiness|Restaurant|CafeOrCoffeeShop|Bakery|BarOrPub|Store|HealthAndBeautyBusiness|BeautySalon|HairSalon|DaySpa|AutomotiveBusiness|AutoRepair|LegalService|Attorney|Accounting|FinancialService|RealEstateAgent|ProfessionalService|ChildCare|School|Veterinary|SportsActivityLocation|ExerciseGym|LodgingBusiness|Hotel|TravelAgency|EmergencyService|Locksmith|MovingCompany|PestControl|Landscap/i;
+
+const US_STATES = /\b(AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC)\b/;
+
+function jsonLdNodes(html){
+  const out = [];
+  for (const m of html.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)){
+    try {
+      const j = JSON.parse(m[1].trim());
+      const nodes = Array.isArray(j) ? j : (j['@graph'] || [j]);
+      for (const n of nodes) if (n && typeof n === 'object') out.push(n);
+    } catch {}
+  }
+  return out;
+}
+
+function analyzeLocal(html, seo, places){
+  const text = decode(stripTags(html));
+  const nodes = jsonLdNodes(html);
+  const types = nodes.map(n => Array.isArray(n['@type']) ? n['@type'].join(' ') : String(n['@type'] || ''));
+
+  const out = {
+    localSchema: types.some(t => LOCAL_TYPES.test(t)),
+    schemaType: types.find(t => LOCAL_TYPES.test(t)) || types[0] || null,
+    phoneOnPage: null, phoneTappable: /href\s*=\s*["']tel:/i.test(html),
+    addressOnPage: null, city: null, state: null,
+    cityInTitle: false, cityInH1: false,
+    hasMapEmbed: /maps\.google\.[a-z.]+\/maps\?|google\.[a-z.]+\/maps\/embed|maps\.googleapis/i.test(html),
+    hasOpeningHours: nodes.some(n => n.openingHours || n.openingHoursSpecification)
+      || /\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?\s*[-–—]\s*(mon|tue|wed|thu|fri|sat|sun)/i.test(text)
+      || /\bhours\b[\s\S]{0,60}\b\d{1,2}\s*(am|pm)/i.test(text),
+    sameAs: [], napIssues: []
+  };
+
+  const tel = html.match(/href\s*=\s*["']tel:([^"']+)["']/i);
+  const plain = text.match(/(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/);
+  out.phoneOnPage = tel ? decode(tel[1]) : (plain ? plain[0].trim() : null);
+
+  // Address from schema first, then a street-looking line in the text.
+  for (const n of nodes){
+    const a = n.address;
+    if (a && typeof a === 'object'){
+      out.addressOnPage = [a.streetAddress, a.addressLocality, a.addressRegion, a.postalCode]
+        .filter(Boolean).join(', ') || null;
+      out.city = a.addressLocality || null;
+      out.state = a.addressRegion || null;
+      break;
+    }
+  }
+  if (!out.addressOnPage){
+    const m = text.match(/\d{1,6}\s+[A-Z][A-Za-z.'-]*(?:\s+[A-Z][A-Za-z.'-]*){0,4}\s*,\s*([A-Z][A-Za-z.'-]+(?:\s+[A-Z][A-Za-z.'-]+)?)\s*,?\s*([A-Z]{2})\s*\d{5}/);
+    if (m){ out.addressOnPage = m[0].trim(); out.city = m[1]; out.state = m[2]; }
+  }
+  if (!out.city){
+    const m = text.match(/\b([A-Z][A-Za-z.'-]+(?:\s+[A-Z][A-Za-z.'-]+)?)\s*,\s*([A-Z]{2})\b/);
+    if (m && US_STATES.test(m[2])){ out.city = m[1]; out.state = m[2]; }
+  }
+
+  if (out.city){
+    const c = out.city.toLowerCase();
+    out.cityInTitle = (seo.title || '').toLowerCase().includes(c);
+    out.cityInH1 = (seo.h1s[0] || '').toLowerCase().includes(c);
+  }
+
+  for (const n of nodes){
+    if (Array.isArray(n.sameAs)) out.sameAs.push(...n.sameAs.filter(x => typeof x === 'string'));
+  }
+  out.sameAs = [...new Set(out.sameAs)].slice(0, 8);
+
+  // Does what is on the page agree with the Google listing?
+  if (places && places.found){
+    const strip = s => String(s || '').replace(/\D/g, '').replace(/^1/, '');
+    if (places.phone && out.phoneOnPage && strip(places.phone) !== strip(out.phoneOnPage))
+      out.napIssues.push(`The phone number on the site (${out.phoneOnPage}) does not match the Google listing (${places.phone})`);
+    if (places.phone && !out.phoneOnPage)
+      out.napIssues.push('The Google listing has a phone number but the homepage does not show one');
+    if (places.address && out.city && !String(places.address).toLowerCase().includes(out.city.toLowerCase()))
+      out.napIssues.push('The town on the site does not match the one on the Google listing');
+  }
+  return out;
+}
+
+/* What the page is actually about, versus what the title claims. */
+function analyzeContent(html, seo){
+  const body = html.replace(/<(nav|header|footer|script|style)[\s\S]*?<\/\1>/gi, ' ');
+  const words = decode(stripTags(body)).toLowerCase().match(/[a-z][a-z'-]{2,}/g) || [];
+  const freq = new Map();
+  for (const w of words){
+    if (STOPWORDS.has(w) || w.length < 4) continue;
+    freq.set(w, (freq.get(w) || 0) + 1);
+  }
+  const top = [...freq.entries()].sort((a,b) => b[1] - a[1]).slice(0, 8)
+    .map(([word, count]) => ({ word, count }));
+
+  const title = (seo.title || '').toLowerCase();
+  const h1    = (seo.h1s[0] || '').toLowerCase();
+  const main  = top.slice(0, 5).map(t => t.word);
+  const inTitle = main.filter(w => title.includes(w));
+  const inH1    = main.filter(w => h1.includes(w));
+
+  // "Home", "Welcome", "Untitled" tell a search engine nothing.
+  const genericTitle = /^(home|welcome|untitled|index|my site|new page|home page)\b/i.test((seo.title || '').trim());
+
+  return {
+    topWords: top,
+    mainThemes: main,
+    themesInTitle: inTitle,
+    themesInH1: inH1,
+    titleMissesTopic: main.length >= 3 && inTitle.length === 0,
+    genericTitle,
+    readableWords: words.length
+  };
+}
+
+/* ────────────────────────────────────────────
+   Indexability: can search engines reach and keep this page
+   ──────────────────────────────────────────── */
+async function analyzeIndexability(finalUrl, html, seo, robotsTxt){
+  const u = new URL(finalUrl);
+  const out = {
+    noindex: /noindex/i.test(seo.robotsMeta || ''),
+    nofollow: /nofollow/i.test(seo.robotsMeta || ''),
+    canonicalSelf: null, canonicalTarget: seo.canonical || null,
+    wwwDuplicate: null, httpsRedirect: null,
+    disallowAll: false, disallowedPaths: [],
+    xRobotsNoindex: false
+  };
+
+  if (seo.canonical){
+    try {
+      const c = new URL(seo.canonical, finalUrl);
+      out.canonicalSelf = c.href.replace(/\/$/, '') === finalUrl.replace(/\/$/, '');
+    } catch { out.canonicalSelf = null; }
+  }
+
+  if (robotsTxt){
+    const lines = robotsTxt.split(/\r?\n/);
+    let star = false;
+    for (const line of lines){
+      const ua = line.match(/^\s*user-agent:\s*(.+)$/i);
+      if (ua){ star = ua[1].trim() === '*'; continue; }
+      const dis = line.match(/^\s*disallow:\s*(.*)$/i);
+      if (dis && star){
+        const path = dis[1].trim();
+        if (path === '/') out.disallowAll = true;
+        else if (path) out.disallowedPaths.push(path);
+      }
+    }
+    out.disallowedPaths = out.disallowedPaths.slice(0, 8);
+  }
+
+  // Both www and bare resolving without a redirect splits ranking signals.
+  if (!outOfTime()){
+    const other = u.hostname.startsWith('www.')
+      ? u.hostname.replace(/^www\./, '')
+      : 'www.' + u.hostname;
+    try {
+      await assertPublicHost(other);
+      const res = await fetch(`${u.protocol}//${other}/`, {
+        method:'HEAD', redirect:'manual',
+        headers:{ 'User-Agent': UA },
+        signal: AbortSignal.timeout(Math.min(3000, Math.max(500, msLeft())))
+      });
+      if ([301,302,303,307,308].includes(res.status)) out.wwwDuplicate = false;
+      else if (res.status >= 200 && res.status < 300) out.wwwDuplicate = true;
+    } catch {}
+  }
+
+  if (u.protocol === 'https:' && !outOfTime()){
+    try {
+      const res = await fetch(`http://${u.hostname}/`, {
+        method:'HEAD', redirect:'manual',
+        headers:{ 'User-Agent': UA },
+        signal: AbortSignal.timeout(Math.min(2500, Math.max(500, msLeft())))
+      });
+      out.httpsRedirect = [301,302,307,308].includes(res.status);
+    } catch {}
+  }
+  return out;
+}
+
+/* ────────────────────────────────────────────
+   Is this actually a website, or a placeholder?
+   A parked domain scored like a real site produces a nonsense report.
+   ──────────────────────────────────────────── */
+const PARK_HOSTS = [
+  ['GoDaddy parking',  /sedoparking|img\.sedo|godaddy\.com\/forsale|parked-content\.godaddy|mcc\.godaddy/i],
+  ['Afternic',         /afternic\.com/i],
+  ['Dan.com',          /\bdan\.com\b/i],
+  ['HugeDomains',      /hugedomains\.com/i],
+  ['Bodis',            /bodis\.com/i],
+  ['ParkingCrew',      /parkingcrew|parklogic/i],
+  ['Namecheap parking',/namecheap\.com\/domains\/registration/i],
+  ['Squarespace hold', /squarespace\.com\/parked/i],
+  ['Wix placeholder',  /wixsite\.com\/[a-z0-9-]+\/?$/i]
+];
+
+const PLACEHOLDER_PHRASES = [
+  'this domain is for sale','buy this domain','domain for sale','is for sale',
+  'coming soon','under construction','site is under construction','website coming soon',
+  'launching soon','opening soon','be right back','we are working on',
+  'future home of','default web page','it works!','welcome to nginx','apache2 default',
+  'this site can be reached','parked free','courtesy of','account suspended',
+  'index of /','directory listing for'
+];
+
+function detectPlaceholder(html, seo, ux){
+  const text = decode(stripTags(html)).toLowerCase();
+  const out = { isPlaceholder:false, kind:null, provider:null, reasons:[] };
+
+  const park = PARK_HOSTS.find(([, re]) => re.test(html));
+  if (park){
+    out.isPlaceholder = true; out.kind = 'parked'; out.provider = park[0];
+    out.reasons.push(`The page is served by ${park[0]}`);
+  }
+
+  const phrase = PLACEHOLDER_PHRASES.find(p => text.includes(p));
+  if (phrase){
+    out.isPlaceholder = true;
+    if (!out.kind) out.kind = /for sale|buy this/.test(phrase) ? 'for-sale'
+      : /suspend/.test(phrase) ? 'suspended'
+      : /index of|directory listing|default|nginx|apache|it works/.test(phrase) ? 'blank-server'
+      : 'coming-soon';
+    out.reasons.push(`The page says "${phrase}"`);
+  }
+
+  // Almost no content, no links of its own and no headings is not a website.
+  const bare = (seo.wordCount || 0) < 60 && (seo.internalLinks || 0) <= 1 && (seo.h1Count || 0) === 0;
+  if (bare){
+    out.isPlaceholder = true;
+    if (!out.kind) out.kind = 'empty';
+    out.reasons.push(`Only ${seo.wordCount || 0} words, no headings and no internal links`);
+  }
+
+  if (out.isPlaceholder && !out.kind) out.kind = 'placeholder';
+  return out;
+}
+
+/* ────────────────────────────────────────────
    Scoring
    ──────────────────────────────────────────── */
-function scoreAudit(seo, ux, fresh, blog) {
+function scoreAudit(seo, ux, fresh, blog, tlsInfo, stack) {
   const findings = [];
   const add = (area, severity, label, detail) => findings.push({ area, severity, label, detail });
 
@@ -949,14 +1752,41 @@ exports.handler = async (event) => {
     const fallbackArchive = { queried:false, snapshots:0, firstSeen:null, lastSeen:null,
       yearsTracked:null, snapshotUrl:null, oldSnapshotUrl:null, oldSnapshotYear:null };
 
-    const [fresh, blog, domain, archive] = await Promise.all([
+    const fallbackInfra = { ip:null, reverseDns:null, hostingProvider:null, networkOwner:null,
+      dnsProvider:null, nameservers:[], emailProvider:null, mxHosts:[], hasEmail:false,
+      cdn:null, registrar:null, allOneProvider:false };
+    const fallbackTls = { checked:false, valid:null, issuer:null, issuerOrg:null, subject:null,
+      validFrom:null, validTo:null, daysRemaining:null, selfSigned:false, hostnameMatches:null,
+      protocol:null, altNames:[], problem:null, freeCert:null };
+
+    const host = new URL(finalUrl).hostname;
+    const isHttps = new URL(finalUrl).protocol === 'https:';
+
+    const [fresh, blog, domain, archive, tlsInfo, brand] = await Promise.all([
       withTimeout(analyzeFreshness(origin, body, res.headers), fallbackFresh),
       withTimeout(analyzeBlog(origin, body, finalUrl), fallbackBlog),
-      withTimeout(analyzeDomain(new URL(finalUrl).hostname), fallbackDomain),
-      withTimeout(analyzeArchive(new URL(finalUrl).hostname), fallbackArchive)
+      withTimeout(analyzeDomain(host), fallbackDomain),
+      withTimeout(analyzeArchive(host), fallbackArchive),
+      withTimeout(analyzeTls(host, isHttps), fallbackTls),
+      withTimeout(analyzeBrandDomains(host),
+        { checked:false, base:null, owned:[], taken:[], available:[], unknown:[], note:null })
     ]);
+    // Needs the registrar name, so it runs once the domain lookup has landed.
+    const infra = await withTimeout(
+      analyzeInfra(host, res.headers, domain.registrar), fallbackInfra);
+
+    const local   = analyzeLocal(body, seo, null);
+    const content = analyzeContent(body, seo);
+    const indexability = await withTimeout(
+      analyzeIndexability(finalUrl, body, seo, fresh.robotsBody),
+      { noindex:false, nofollow:false, canonicalSelf:null, canonicalTarget:seo.canonical||null,
+        wwwDuplicate:null, httpsRedirect:null, disallowAll:false, disallowedPaths:[], xRobotsNoindex:false });
+
+    const placeholder = detectPlaceholder(body, seo, ux);
     const social = analyzeSocial(body);
-    const scored = scoreAudit(seo, ux, fresh, blog);
+    const stack  = analyzeStack(body, res.headers);
+    const industry = analyzeIndustry(body, stack, ux);
+    const scored = scoreAudit(seo, ux, fresh, blog, tlsInfo, stack);
 
     return {
       statusCode: 200,
@@ -969,6 +1799,8 @@ exports.handler = async (event) => {
         platform,
         score: scored,
         seo, ux, freshness: fresh, blog, domain, archive, social,
+        infra, tls: tlsInfo, stack, brand, industry,
+        local, content, indexability, placeholder,
         business: deriveBusiness(body, finalUrl)
       })
     };

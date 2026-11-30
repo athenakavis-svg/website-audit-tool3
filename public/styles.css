@@ -360,3 +360,509 @@ details.disclaimer > summary:focus-visible{outline:2px solid var(--mint-deep);ou
   padding:16px 22px;font-size:.88rem;color:var(--ink-soft);line-height:1.6}
 .wdsline b{color:var(--ink)}
 .wdsline a{color:var(--mint-ink);font-weight:600;text-decoration:underline;margin-left:4px}
+
+/* ── Pitch panel (guide only, never printed) ── */
+.pitch{margin-top:22px;border:2px solid var(--ink);border-radius:12px;overflow:hidden;background:var(--card)}
+.pitch > header{background:var(--ink);color:#fff;padding:15px 20px;display:flex;
+  justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.pitch > header h3{font-size:1.05rem;font-weight:700}
+.pitch > header p{font-size:.83rem;color:#aeb6ba;margin-top:3px}
+.pcount{font-size:.8rem;color:#aeb6ba;white-space:nowrap}
+.pcount b{color:var(--mint);font-size:1.5rem;font-weight:800;display:block;line-height:1}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:2px 24px;padding:14px 20px 16px}
+.pgroup h5{font-size:.74rem;font-weight:700;color:var(--muted);letter-spacing:.04em;
+  padding:10px 0 5px;border-bottom:1px solid var(--rule-soft);margin-bottom:4px}
+.pitem{display:flex;align-items:baseline;gap:9px;padding:7px 6px;border-radius:6px;cursor:pointer;flex-wrap:wrap}
+.pitem:hover{background:var(--paper)}
+.pitem input{margin:0;accent-color:var(--mint-deep);width:16px;height:16px;flex:none;position:relative;top:2px}
+.pname{font-size:.91rem;font-weight:500}
+.pitem.sug .pname{font-weight:700}
+.pwhy{flex-basis:100%;font-size:.78rem;color:var(--crit);padding-left:25px;line-height:1.4}
+.pitch > footer{background:var(--paper);border-top:1px solid var(--rule-soft);
+  padding:11px 20px;font-size:.79rem;color:var(--muted)}
+
+/* ── Customer recommendations ── */
+.recs{margin-top:32px;border:1.5px solid var(--rule);border-radius:12px;overflow:hidden}
+.recs > header{background:var(--ink);color:#fff;padding:18px 22px}
+.recs > header h3{font-size:1.08rem;font-weight:700}
+.recs > header p{font-size:.85rem;color:#aeb6ba;margin-top:4px}
+.recgrid{background:var(--card);padding:6px 22px 18px}
+.rec{padding:16px 0;border-bottom:1px solid var(--rule-soft)}
+.rec:last-child{border-bottom:0}
+.rname{font-weight:800;font-size:1.02rem;letter-spacing:-.02em}
+.rblurb{font-size:.92rem;color:var(--ink-soft);margin-top:5px;line-height:1.55;max-width:62ch}
+.rlink{display:inline-block;margin-top:9px;font-size:.86rem;font-weight:700;color:var(--mint-ink);text-decoration:underline}
+.recnote{background:var(--paper);padding:13px 22px;font-size:.79rem;color:var(--muted);line-height:1.55}
+
+/* ── Certificate card ── */
+.cert{border:1.5px solid var(--rule);border-left:5px solid var(--good);border-radius:10px;
+  padding:14px 18px;background:var(--card);margin-top:4px}
+.cert.warn{border-left-color:var(--warn)} .cert.bad{border-left-color:var(--crit)}
+.ctop{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.chead{font-size:1.15rem;font-weight:800;letter-spacing:-.02em}
+.cert.bad .chead{color:var(--crit)} .cert.warn .chead{color:var(--warn)} .cert.ok .chead{color:var(--good)}
+.clabel{font-size:.78rem;color:var(--muted)}
+.csub{font-size:.9rem;color:var(--ink-soft);margin-top:4px}
+.cmeta{font-size:.8rem;color:var(--muted);margin-top:6px}
+
+/* ── Brand extensions ── */
+.brandbox{margin-top:16px;border:1.5px solid var(--rule);border-radius:10px;padding:15px 18px;background:var(--card)}
+.btitle{font-weight:700;font-size:.96rem}
+.bline{font-size:.89rem;color:var(--ink-soft);margin-top:4px}
+.chip.taken{background:rgba(184,52,42,.1);color:var(--crit);border-color:rgba(184,52,42,.3);text-decoration:none}
+.chip.avail{background:rgba(20,113,74,.1);color:var(--good);border-color:rgba(20,113,74,.28);text-decoration:none}
+.blegend{font-size:.76rem;color:var(--muted);margin-top:9px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dotx{width:8px;height:8px;border-radius:50%;display:inline-block}
+.dotx.taken{background:var(--crit)} .dotx.avail{background:var(--good);margin-left:10px}
+
+/* ── Stack chips ── */
+.stackwrap{display:flex;flex-direction:column;gap:10px}
+.sgrp{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.scat{font-size:.74rem;font-weight:700;color:var(--muted);min-width:108px}
+
+@media print{
+  .pitch{display:none !important}
+  .recs{border:1px solid #000;page-break-inside:avoid}
+  .recs > header{background:#fff;color:#000;border-bottom:2px solid #000}
+  .recs > header p{color:#444}
+  .rlink{color:#000}
+  .cert{border:1px solid #000;border-left:4px solid #000}
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   PRINT / PDF
+   One consolidated block, last so it wins. Goal: something a
+   customer can open in an email and read as a document, not a
+   screenshot of a web page.
+   ═══════════════════════════════════════════════════════════════ */
+.printonly{display:none}
+
+@page{ size:letter; margin:14mm 13mm 16mm; }
+
+@media print{
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  html,body{background:#fff !important;font-size:10.5pt;line-height:1.5}
+  .wrap{max-width:none;padding:0}
+
+  /* chrome that has no business in a document */
+  .mast,footer,.hero,form,.status,.actions,.sharebar,.whoami,.gate,
+  .pitch,.moreLink,.examples,.loading-page{display:none !important}
+  .printonly{display:block}
+
+  /* ── cover ── */
+  .pcover{display:block;border-bottom:2.5pt solid #111;padding-bottom:9pt;margin-bottom:14pt}
+  .pcover .ptitle{font-size:19pt;font-weight:800;letter-spacing:-.4pt;line-height:1.1}
+  .pcover .psite{font-size:12pt;font-weight:600;color:#333;margin-top:2pt}
+  .pcover .pmeta{font-size:8.5pt;color:#555;margin-top:7pt;line-height:1.5}
+  .pcover .pmeta b{color:#111}
+  .pscore{float:right;text-align:center;border:1.5pt solid #111;border-radius:6pt;
+    padding:7pt 13pt;margin:0 0 7pt 13pt}
+  .pscore .pn{font-size:27pt;font-weight:800;line-height:1;letter-spacing:-1pt}
+  .pscore .pg{font-size:8pt;font-weight:700;margin-top:2pt;text-transform:uppercase;letter-spacing:.5pt}
+
+  /* ── flatten the dark UI blocks into print-friendly panels ── */
+  .meter,.fit > header,.recs > header,.mktg > header{
+    background:#fff !important;color:#111 !important;
+    border:1pt solid #111 !important;border-radius:4pt}
+  .meter{padding:10pt 12pt}
+  .meter-score{color:#111 !important;font-size:24pt}
+  .meter-grade{background:#111 !important;color:#fff !important;padding:2pt 7pt;font-size:9pt}
+  .meter-verdict{color:#333 !important;font-size:9.5pt}
+  .fit > header,.recs > header,.mktg > header{border-bottom:1.5pt solid #111 !important;border-radius:0}
+  .fit > header p,.recs > header p,.mktg > header p{color:#555 !important}
+  .seg{background:#e8e8e8 !important}
+  .seg i{background:#111 !important}
+  .seg.low i{background:#b8342a !important}
+  .seg.mid i{background:#9d6708 !important}
+  .seg-labels div{color:#555 !important}
+  .seg-labels b{color:#111 !important}
+  .wdsline,.fitnote,.recnote{background:#f6f6f4 !important}
+
+  /* ── folded detail must print ── */
+  details.fold > .inner,details.disclaimer > div{display:block !important}
+  details.fold > summary::after,details.disclaimer > summary::after{content:'' !important}
+  details.fold > summary{padding:9pt 0 4pt;font-size:11pt;border-bottom:.5pt solid #ccc}
+  details.fold{border-bottom:0}
+  summary .count{background:none !important;color:#555 !important;padding:0 0 0 6pt}
+
+  /* ── keep things whole ── */
+  .rec,.gcard,.takeaway,.fitcard,.cert,.brandbox,.repbox,.mopp,.finding,
+  .snippet,.psi-score,.wdsline{break-inside:avoid;page-break-inside:avoid}
+  .recs,.fit,.disclaimer,.meter,.glance,.mktg{break-inside:avoid;page-break-inside:avoid}
+  h3,h4,.sect > h3,.folds > h3{break-after:avoid;page-break-after:avoid}
+  .folds > h3{font-size:12pt;font-weight:800;border-top:1.5pt solid #111;
+    padding-top:8pt;margin-top:12pt}
+
+  /* ── the ask leads the document ── */
+  .recs{margin-top:0 !important;border:1.25pt solid #111;page-break-after:auto}
+  .recgrid{padding:2pt 12pt 8pt}
+  .rec{padding:8pt 0}
+  .rname{font-size:11pt}
+  .rblurb{font-size:9.5pt;max-width:none}
+  .rlink{display:none}
+
+  /* spend less ink, read better */
+  .glance{grid-template-columns:repeat(4,1fr);gap:6pt}
+  .gcard{padding:7pt 8pt;border-width:.75pt}
+  .gcard .n{font-size:15pt}
+  .gcard .say{font-size:8pt}
+  .grid{grid-template-columns:1fr 1fr;gap:0 22pt}
+  .row{padding:3.5pt 0;font-size:9pt}
+  .psi-scores{grid-template-columns:repeat(4,1fr);gap:6pt}
+  .psi-score{padding:7pt;border-width:.75pt}
+  .psi-score .n{font-size:16pt}
+  .chips{gap:4pt}
+  .chip{font-size:7.5pt;padding:2pt 6pt}
+  .src{font-size:8pt}
+
+  .report-head{border-top:0;margin-top:0;padding-top:0}
+  .report-head h2{display:none}
+  .report-head .when{display:none}
+  .byline{border:.75pt solid #999;border-left:2.5pt solid #111;page-break-inside:avoid}
+  .byline .indep{color:#555}
+
+  .disclaimer{border:.75pt solid #999;border-top:2pt solid #111;
+    page-break-before:auto;margin-top:14pt;padding:10pt 12pt}
+  .disclaimer p{font-size:7.8pt;line-height:1.45}
+  .disclaimer > summary{font-size:9.5pt;list-style:none}
+
+  a{color:#111 !important;text-decoration:none}
+  .archive-links a{text-decoration:underline;border:0;padding:0}
+
+  /* a closing line on the last page */
+  .pfoot{display:block;margin-top:12pt;padding-top:7pt;border-top:.75pt solid #999;
+    font-size:7.8pt;color:#555;line-height:1.5}
+}
+
+/* ── price entry in the pitch panel ── */
+.pitem{display:block;padding:7px 6px;border-radius:6px}
+.prow{display:flex;align-items:baseline;gap:9px;cursor:pointer}
+.pprice{display:none;width:100%;margin:6px 0 2px 25px;padding:6px 9px;font:inherit;
+  font-size:.8rem;border:1px solid var(--rule);border-radius:6px;background:var(--paper);color:var(--ink)}
+.pitem.on .pprice{display:block}
+.pprice:focus{outline:none;border-color:var(--mint-deep);background:#fff}
+.qfields{padding:0 20px 16px;border-top:1px solid var(--rule-soft);margin-top:4px}
+.qfields label{display:block;font-size:.76rem;font-weight:700;color:var(--muted);
+  letter-spacing:.03em;padding:12px 0 5px}
+.qfields textarea,.qfields input{width:100%;padding:9px 11px;font:inherit;font-size:.86rem;
+  border:1px solid var(--rule);border-radius:7px;background:var(--paper);color:var(--ink);resize:vertical}
+.qfields textarea:focus,.qfields input:focus{outline:none;border-color:var(--mint-deep);background:#fff}
+.modes{display:flex;gap:7px;padding:0 20px 14px}
+.modes button{flex:1;font:inherit;font-size:.82rem;font-weight:700;padding:9px;cursor:pointer;
+  border:1.5px solid var(--rule);border-radius:7px;background:#fff;color:var(--ink-soft)}
+.modes button.sel{background:var(--ink);color:var(--mint);border-color:var(--ink)}
+
+/* ── the proposal ── */
+.quote{margin-top:30px;border:2px solid var(--ink);border-radius:12px;overflow:hidden;background:var(--card)}
+.quote > header{background:var(--ink);color:#fff;padding:18px 22px}
+.quote > header h3{font-size:1.12rem;font-weight:800;letter-spacing:-.02em}
+.quote > header p{font-size:.85rem;color:#aeb6ba;margin-top:4px}
+.qintro{padding:16px 22px 0;font-size:.94rem;color:var(--ink-soft);line-height:1.6;max-width:66ch}
+.qlines{padding:8px 22px 4px}
+.qline{display:flex;gap:20px;padding:15px 0;border-bottom:1px solid var(--rule-soft);align-items:flex-start}
+.qline:last-child{border-bottom:0}
+.qmain{flex:1}
+.qname{font-weight:800;font-size:1.01rem;letter-spacing:-.02em}
+.qblurb{font-size:.9rem;color:var(--ink-soft);margin-top:4px;line-height:1.5;max-width:58ch}
+.qprice{font-weight:800;font-size:.97rem;text-align:right;white-space:nowrap;flex:none;
+  min-width:110px;color:var(--mint-ink)}
+.qprice.tbc{color:var(--muted);font-weight:500;font-style:italic;font-size:.86rem}
+.qtotal{display:flex;justify-content:space-between;align-items:baseline;gap:16px;
+  padding:14px 22px;background:var(--paper);border-top:2px solid var(--ink)}
+.qtotal span{font-size:.88rem;font-weight:600;color:var(--ink-soft)}
+.qtotal b{font-size:1.35rem;font-weight:800;letter-spacing:-.02em}
+.qnote{padding:13px 22px;font-size:.79rem;color:var(--muted);line-height:1.55;
+  border-top:1px solid var(--rule-soft)}
+
+@media print{
+  .quote{border:1.25pt solid #111;margin-top:0;page-break-inside:avoid}
+  .quote > header{background:#fff !important;color:#111 !important;border-bottom:1.5pt solid #111}
+  .quote > header p{color:#555 !important}
+  .qprice{color:#111 !important}
+  .qtotal{background:#f6f6f4 !important}
+  .qline{break-inside:avoid;page-break-inside:avoid}
+  /* proposal mode: lead with the quote, leave the audit detail out */
+  body.proposal-mode .folds,body.proposal-mode .mktg,body.proposal-mode .glance,
+  body.proposal-mode .takeaway,body.proposal-mode .recs{display:none !important}
+}
+
+.pqrow{display:flex;gap:6px;margin:6px 0 2px 25px}
+.pitem.on .pqrow{display:flex}
+.pqrow .pprice{display:block;margin:0;flex:1 1 auto;min-width:0}
+.pterm{flex:0 0 108px;padding:6px 6px;font:inherit;font-size:.78rem;
+  border:1px solid var(--rule);border-radius:6px;background:var(--paper);color:var(--ink)}
+.pterm:focus{outline:none;border-color:var(--mint-deep);background:#fff}
+.pitem .pqrow{display:none}
+.qpcell{text-align:right;flex:none;min-width:118px}
+.qterm{font-size:.78rem;color:var(--muted);margin-top:2px;font-weight:500}
+@media print{ .qterm{color:#555 !important} }
+.byline .role{font-size:.86rem;color:var(--ink-soft);margin-top:2px;font-weight:600}
+@media print{ .byline .role{color:#333} }
+
+/* ── Healthcare email panel ── */
+.comp{margin-top:30px;border:2px solid var(--mint-deep);border-radius:12px;overflow:hidden;background:var(--card)}
+.comp > header{background:var(--mint-deep);color:#fff;padding:15px 20px}
+.comp > header h3{font-size:1.04rem;font-weight:800;letter-spacing:-.02em}
+.comp > header p{font-size:.85rem;color:rgba(255,255,255,.88);margin-top:3px}
+.cbody{padding:15px 20px 17px}
+.cmain{font-size:.94rem;color:var(--ink-soft);line-height:1.6;max-width:68ch}
+.compnote{margin-top:12px;font-size:.84rem;color:var(--ink-soft);line-height:1.55;
+  background:var(--paper);border-left:3px solid var(--ink);border-radius:0 7px 7px 0;padding:10px 13px}
+@media print{
+  .comp{border:1pt solid #111;page-break-inside:avoid}
+  .comp > header{background:#fff !important;color:#111 !important;border-bottom:1.5pt solid #111}
+  .comp > header p{color:#555 !important}
+  .compnote{display:none !important}
+}
+.gate label .opt{font-weight:500;color:var(--muted);text-transform:none;letter-spacing:0}
+
+/* ── follow-up email composer (guide only) ── */
+.mailer{margin-top:26px;border:2px solid var(--ink);border-radius:12px;overflow:hidden;background:var(--card)}
+.mailer > header{background:var(--ink);color:#fff;padding:15px 20px}
+.mailer > header h3{font-size:1.04rem;font-weight:700}
+.mailer > header p{font-size:.83rem;color:#aeb6ba;margin-top:3px}
+.mbody{padding:14px 20px 18px}
+.mrow{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:4px}
+.mfield{flex:1 1 220px}
+.mbody label{display:block;font-size:.75rem;font-weight:700;color:var(--muted);
+  letter-spacing:.04em;padding:11px 0 5px}
+.mbody label .opt{font-weight:500;letter-spacing:0;text-transform:none}
+.mseg{display:flex;gap:0;border:1.5px solid var(--rule);border-radius:8px;overflow:hidden}
+.mseg button{flex:1;font:inherit;font-size:.79rem;font-weight:600;padding:8px 4px;cursor:pointer;
+  border:0;border-right:1px solid var(--rule);background:#fff;color:var(--ink-soft);white-space:nowrap}
+.mseg button:last-child{border-right:0}
+.mseg button.sel{background:var(--ink);color:var(--mint)}
+.mseg button:hover:not(.sel){background:var(--paper)}
+.mtoggles{display:flex;gap:18px;flex-wrap:wrap;padding:14px 0 2px;border-top:1px solid var(--rule-soft);margin-top:14px}
+.mtog{display:flex;align-items:center;gap:7px;font-size:.84rem;font-weight:500;
+  color:var(--ink-soft);cursor:pointer;padding:0;text-transform:none;letter-spacing:0}
+.mtog input{width:15px;height:15px;accent-color:var(--mint-deep);margin:0}
+.utip{font-size:.76rem;color:var(--crit);background:rgba(184,52,42,.09);
+  border-radius:99px;padding:2px 9px}
+.warnw{color:var(--warn) !important}
+.mbody input,.mbody textarea{width:100%;padding:10px 12px;font:inherit;font-size:.88rem;
+  border:1px solid var(--rule);border-radius:7px;background:var(--paper);color:var(--ink)}
+.mbody textarea{resize:vertical;line-height:1.6;font-size:.86rem;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.mbody input:focus,.mbody textarea:focus{outline:none;border-color:var(--mint-deep);background:#fff}
+.mbtns{display:flex;gap:8px;margin-top:13px;flex-wrap:wrap}
+.mbtns button{font:inherit;font-size:.86rem;font-weight:700;padding:10px 16px;cursor:pointer;
+  border:0;border-radius:7px;background:var(--ink);color:var(--mint)}
+.mbtns button.ghost{background:#fff;color:var(--ink);border:1.5px solid var(--rule)}
+.mbtns button:hover{opacity:.92}
+.mnote{font-size:.8rem;color:var(--muted);margin-top:11px;line-height:1.55}
+.mnote.warn{color:var(--crit)}
+@media print{ .mailer{display:none !important} }
+
+/* ── deeper SEO detail ── */
+.topicline{font-size:.95rem;color:var(--ink-soft);line-height:1.6;max-width:68ch}
+.topicline.warn{color:var(--ink);font-weight:600}
+.napwarn{background:rgba(184,52,42,.07);border-left:3px solid var(--crit);border-radius:0 7px 7px 0;
+  padding:10px 13px;margin-bottom:13px}
+.napwarn div{font-size:.88rem;color:var(--crit);padding:2px 0}
+.ptable{overflow-x:auto;margin-top:4px}
+.ptable table{width:100%;border-collapse:collapse;font-size:.85rem}
+.ptable th{text-align:left;font-size:.73rem;font-weight:700;color:var(--muted);letter-spacing:.04em;
+  padding:7px 10px 7px 0;border-bottom:1.5px solid var(--rule)}
+.ptable td{padding:8px 10px 8px 0;border-bottom:1px solid var(--rule-soft);vertical-align:top}
+.ptable .num{text-align:right;padding-right:0;font-variant-numeric:tabular-nums}
+.ptable th.num{text-align:right;padding-right:0}
+.ptable .bad{color:var(--crit);font-weight:700}
+.ptable .pth{font-weight:600;white-space:nowrap;max-width:190px;overflow:hidden;text-overflow:ellipsis}
+@media print{ .ptable{overflow:visible} .ptable table{font-size:8pt} }
+
+/* ═══════════════════════════════════════════════════════════════
+   VISUAL REFRESH
+   The report had six competing dark blocks and no way to jump
+   around. Two anchors keep their weight (the score, and the
+   proposal), everything else drops to a light card with an accent
+   rule, and a sticky nav makes it skimmable on a call.
+   ═══════════════════════════════════════════════════════════════ */
+
+:root{
+  --surface:#ffffff;
+  --surface-2:#fafbfb;
+  --hair:#e4e8ea;
+  --ink-3:#5b6368;
+  --r:14px;
+  --shadow-soft:0 1px 2px rgba(17,17,17,.04), 0 6px 18px rgba(17,17,17,.045);
+}
+
+body{background:var(--paper);letter-spacing:-.003em}
+.wrap{max-width:940px}
+
+/* ── sticky section nav ── */
+.secnav{position:sticky;top:52px;z-index:40;background:rgba(245,247,248,.93);
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--hair);margin:0 -24px 4px;padding:9px 24px;display:none}
+.secnav.on{display:block}
+.secnav-in{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.secnav-in::-webkit-scrollbar{display:none}
+.secnav a{flex:none;font-size:.79rem;font-weight:600;color:var(--ink-3);text-decoration:none;
+  padding:6px 13px;border-radius:999px;border:1px solid transparent;white-space:nowrap;transition:none}
+.secnav a:hover{background:var(--surface);border-color:var(--hair);color:var(--ink)}
+.secnav a.cur{background:var(--ink);color:var(--mint);border-color:var(--ink)}
+.secnav a .n{opacity:.5;margin-right:5px;font-variant-numeric:tabular-nums}
+
+/* ── zone dividers ── */
+.zone{display:flex;align-items:center;gap:14px;margin:46px 0 2px}
+.zone:first-child{margin-top:26px}
+.zone .zt{font-size:.74rem;font-weight:700;color:var(--muted);letter-spacing:.09em;white-space:nowrap}
+.zone .zl{flex:1;height:1px;background:var(--hair)}
+
+/* ── calmer cards ── */
+.fit,.recs,.mktg,.comp,.quote,.mailer,.pitch{
+  border-radius:var(--r);box-shadow:var(--shadow-soft);border-width:1px;border-color:var(--hair)}
+.fit,.recs,.mktg,.comp{border:1px solid var(--hair);background:var(--surface)}
+
+/* light headers with an accent rule, instead of six dark bars */
+.fit > header,.recs > header,.mktg > header,.comp > header{
+  background:var(--surface) !important;color:var(--ink) !important;
+  border-bottom:1px solid var(--hair);padding:20px 24px 16px;position:relative}
+.fit > header::before,.recs > header::before,.mktg > header::before,.comp > header::before{
+  content:'';position:absolute;left:24px;top:0;width:44px;height:3px;border-radius:0 0 3px 3px}
+.fit > header::before{background:var(--mint-deep)}
+.recs > header::before{background:var(--mint-deep)}
+.mktg > header::before{background:var(--warn)}
+.comp > header::before{background:var(--mint-deep)}
+.fit > header h3,.recs > header h3,.mktg > header h3,.comp > header h3{
+  font-size:1.18rem;font-weight:800;letter-spacing:-.025em}
+.fit > header p,.recs > header p,.mktg > header p,.comp > header p{
+  color:var(--ink-3) !important;font-size:.89rem;margin-top:5px;max-width:64ch}
+.comp{border-color:var(--hair)}
+
+/* the two that keep their weight */
+.meter{border-radius:var(--r);padding:30px 32px}
+.quote{border:1px solid var(--hair)}
+.quote > header{padding:20px 24px}
+.pitch{border:1px solid var(--ink)}
+.mailer{border:1px solid var(--hair)}
+.mailer > header,.pitch > header{border-radius:var(--r) var(--r) 0 0}
+
+/* ── typography and rhythm ── */
+.folds{margin-top:40px;border-top:1px solid var(--ink)}
+.folds > h3,.sect > h3{font-size:1.12rem;font-weight:800;letter-spacing:-.025em;padding:16px 0 6px}
+.sect{margin-top:40px}
+.sect > h3{border-bottom:1px solid var(--hair)}
+details.fold > summary{padding:16px 2px;font-size:.99rem;font-weight:650}
+details.fold{border-bottom:1px solid var(--hair)}
+.row{padding:11px 0;border-bottom:1px solid var(--surface-2)}
+.row span:first-child{color:var(--ink-3)}
+.grid{gap:0 36px}
+
+/* ── glance cards read as a row of verdicts ── */
+.glance{gap:14px;margin-top:20px}
+.gcard{border-radius:12px;border-width:1px;box-shadow:var(--shadow-soft);padding:16px 17px;background:var(--surface)}
+.gcard .n{font-size:1.75rem}
+.gcard .area{font-size:.88rem;margin-top:8px}
+.gcard .say{font-size:.81rem;color:var(--ink-3);margin-top:4px}
+
+.takeaway{border-radius:12px;box-shadow:var(--shadow-soft);padding:20px 22px;margin-top:22px;
+  border:1px solid var(--hair);border-left:4px solid var(--crit)}
+.takeaway.ok{border-left-color:var(--good)}
+.takeaway h4{font-size:.78rem;letter-spacing:.07em;color:var(--muted);text-transform:uppercase}
+.takeaway ol{margin-top:4px}
+.takeaway li{padding:7px 0;font-size:.95rem}
+
+.snippet{border-radius:10px;box-shadow:none;border-color:var(--hair)}
+.psi-score{border-radius:12px;box-shadow:var(--shadow-soft);padding:17px 14px}
+.repbox{border-radius:11px;background:var(--surface)}
+.cert,.brandbox{border-radius:12px;box-shadow:var(--shadow-soft);border-color:var(--hair)}
+.byline{border-radius:12px;box-shadow:var(--shadow-soft);border-color:var(--hair);padding:17px 20px}
+.disclaimer{border-radius:12px;border-color:var(--hair)}
+.report-head{border-top:0;padding-top:0;margin-top:22px}
+.report-head h2{font-size:1.7rem;font-weight:800;letter-spacing:-.035em}
+
+.finding{padding:17px 0;border-bottom:1px solid var(--surface-2)}
+.finding .tick{width:4px}
+.mopp{border-bottom:1px solid var(--surface-2)}
+
+@media (max-width:620px){
+  .secnav{top:48px;margin:0 -20px 4px;padding:8px 20px}
+  .meter{padding:22px 20px}
+  .fit > header,.recs > header,.mktg > header,.comp > header{padding:17px 18px 14px}
+  .fit > header::before,.recs > header::before,.mktg > header::before,.comp > header::before{left:18px}
+}
+
+@media print{
+  .secnav,.zone{display:none !important}
+  .fit,.recs,.mktg,.comp,.quote,.mailer,.gcard,.takeaway,.cert,.brandbox,.byline,
+  .psi-score,.repbox,.disclaimer{box-shadow:none !important}
+  .fit > header::before,.recs > header::before,.mktg > header::before,.comp > header::before{display:none}
+}
+.gate .hint{font-size:.8rem;color:var(--muted);margin-top:7px;line-height:1.5}
+
+/* ── charts ── */
+.scorebars{display:grid;grid-template-columns:1fr 1fr;gap:16px 30px;margin-top:22px}
+.vgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px 30px;margin:4px 0 18px}
+@media(max-width:620px){.scorebars,.vgrid{grid-template-columns:1fr}}
+
+.vbtop{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.vblabel{font-size:.87rem;font-weight:650}
+.vbval{font-size:.86rem;font-weight:800;font-variant-numeric:tabular-nums;color:var(--ink)}
+.vbtrack{height:9px;border-radius:99px;background:#e6eaec;overflow:hidden;margin-top:7px}
+.vbtrack i{display:block;height:100%;border-radius:99px;background:var(--mint-deep)}
+.vbar.good .vbtrack i{background:var(--good)} .vbar.good .vbval{color:var(--good)}
+.vbar.mid  .vbtrack i{background:var(--warn)} .vbar.mid  .vbval{color:var(--warn)}
+.vbar.bad  .vbtrack i{background:var(--crit)} .vbar.bad  .vbval{color:var(--crit)}
+.vbnote{font-size:.79rem;color:var(--ink-3);margin-top:6px;line-height:1.45}
+
+.vstrack{display:flex;height:9px;border-radius:99px;overflow:hidden;background:#e6eaec;margin-top:7px}
+.vsg{background:var(--good)} .vsb{background:var(--crit)}
+.vskey{display:flex;gap:14px;flex-wrap:wrap;margin-top:7px;font-size:.78rem;color:var(--ink-3)}
+.vskey i{width:8px;height:8px;border-radius:2px;display:inline-block;margin-right:5px}
+.vskey .kg{background:var(--good)} .vskey .kb{background:var(--crit)}
+
+.vgauges{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:16px}
+@media(max-width:560px){.vgauges{grid-template-columns:repeat(2,1fr)}}
+.vg{background:var(--surface);border:1px solid var(--hair);border-radius:12px;
+  padding:14px 8px 12px;text-align:center;box-shadow:var(--shadow-soft)}
+.vgwrap{position:relative;width:64px;height:64px;margin:0 auto}
+.vgwrap svg{width:64px;height:64px;display:block}
+.vgt{stroke:#e6eaec}
+.vgn{position:absolute;inset:0;display:grid;place-items:center;
+  font-size:1.18rem;font-weight:800;letter-spacing:-.02em}
+.vgl{font-size:.79rem;color:var(--ink-3);margin-top:8px;font-weight:600}
+.vg.good .vgf{stroke:var(--good)} .vg.good .vgn{color:var(--good)}
+.vg.mid  .vgf{stroke:var(--warn)} .vg.mid  .vgn{color:var(--warn)}
+.vg.bad  .vgf{stroke:var(--crit)} .vg.bad  .vgn{color:var(--crit)}
+.vg.none .vgn{color:var(--muted)}
+
+.vmatrix{margin:4px 0 16px;overflow-x:auto}
+.vmatrix table{width:100%;border-collapse:collapse;font-size:.82rem}
+.vmatrix th{font-size:.7rem;font-weight:700;color:var(--muted);letter-spacing:.04em;
+  padding:7px 6px;border-bottom:1.5px solid var(--rule);text-align:center}
+.vmatrix th.mpath,.vmatrix td.mpath{text-align:left;padding-left:0;font-weight:600;
+  white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis}
+.vmatrix td{padding:8px 6px;border-bottom:1px solid var(--surface-2)}
+.vmatrix .mcell{text-align:center}
+.md{width:11px;height:11px;border-radius:50%;display:inline-block}
+.md.ok{background:var(--good)} .md.no{background:#fff;border:2px solid var(--crit)}
+.vmatrix tfoot td{border-bottom:0;border-top:1.5px solid var(--rule);font-weight:800;
+  font-variant-numeric:tabular-nums;font-size:.82rem}
+.vmatrix .mtot.ok{color:var(--good)} .vmatrix .mtot.mid{color:var(--warn)} .vmatrix .mtot.bad{color:var(--crit)}
+
+@media print{
+  .vg,.vmatrix{box-shadow:none}
+  .vgauges{grid-template-columns:repeat(4,1fr)}
+  .scorebars,.vgrid{grid-template-columns:1fr 1fr;gap:10pt 22pt}
+  .vbtrack,.vstrack{height:7pt}
+  .vmatrix{overflow:visible}
+}
+.mktg.nosite > header::before{background:var(--crit)}
+.nosite .grid{margin-bottom:6px}
+.nositelink{margin-top:12px}
+.nositelink button{background:0;border:0;font:inherit;font-size:.87rem;color:var(--mint-ink);
+  text-decoration:underline;cursor:pointer;padding:0}
+#pform{margin-top:18px}
+.pfgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.pfgrid label{display:block;font-size:.76rem;font-weight:700;color:var(--muted);
+  letter-spacing:.04em;padding-bottom:5px}
+.pfgrid label .opt{font-weight:500;letter-spacing:0}
+.pfgrid input{width:100%;padding:13px 14px;font:inherit;font-size:1rem;background:var(--surface);
+  border:1.5px solid var(--rule);border-radius:8px;color:var(--ink)}
+.pfgrid input:focus{outline:none;border-color:var(--mint-deep);box-shadow:0 0 0 4px rgba(166,255,248,.5)}
+.pfbtns{display:flex;gap:14px;align-items:center;margin-top:16px;flex-wrap:wrap}
+.linkish{background:0;border:0;font:inherit;font-size:.87rem;color:var(--mint-ink);
+  text-decoration:underline;cursor:pointer;padding:0}
+@media print{ .nositelink,#pform{display:none !important} }
