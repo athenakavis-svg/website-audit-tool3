@@ -281,7 +281,20 @@ const check = (name, ok, extra) => {
     check('the duplicate recommendations block is gone', !d.querySelector('.recs'));
     check('ends with one clear action', !!d.querySelector('.nextstep'));
     check('technical detail is set apart', !!d.querySelector('.techhead'));
-    check('no struck-through social names', !d.querySelector('.chip.off')); }
+    check('no struck-through social names', !d.querySelector('.chip.off'));
+
+    // nothing built for the guide may ever reach a customer
+    check('no guide sidebar on the customer page', !d.querySelector('.secnav'));
+    check('no report-link box on the customer page', !d.getElementById('snShare'));
+    check('no pitch panel on the customer page', !d.querySelector('.pitch'));
+    check('no email composer on the customer page', !d.querySelector('.mailer'));
+    check('no save bar on the customer page', !d.getElementById('saveBtn'));
+
+    // and calling the guide builders directly must still refuse
+    w.buildSectionNav(d.getElementById('report'), 'https://example.com/r/x');
+    w.showShareLink('https://example.com/r/x');
+    check('guide builders refuse to run here',
+      !d.querySelector('.secnav') && !d.getElementById('snShare')); }
 
   console.log(failures ? `\n${failures} FAILED\n` : '\nall checks passed\n');
   process.exit(failures ? 1 : 0);

@@ -265,6 +265,9 @@ function zoneOf(el){
 }
 
 function buildSectionNav(reportEl, shareUrl){
+  /* Guide-only furniture. The sign-in gate exists only on the tool page, so
+     this can never put a working panel in front of a customer. */
+  if (!document.getElementById('gate')) return;
   if (!reportEl) return;
   const host = reportEl.parentNode;
   host.querySelectorAll('.secnav, .zone').forEach(n => n.remove());
@@ -377,6 +380,7 @@ function applyIncludeMarks(root, inc){
 /* Once a link exists it has to stay reachable without scrolling, so the
    box swaps from its waiting state to the link itself in place. */
 function showShareLink(url){
+  if (!document.getElementById('gate')) return;
   const box = document.getElementById('snShare');
   if (!box) return;
   box.hidden = false;
