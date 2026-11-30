@@ -905,3 +905,9 @@ details.fold{border-bottom:1px solid var(--hair)}
 .fbdone p{font-size:.88rem;color:var(--ink-3);margin-top:6px;line-height:1.55}
 @media print{ .fbtn,.fbwrap{display:none !important} }
 @media(max-width:620px){ .fbtn{right:12px;bottom:12px;font-size:.8rem;padding:11px 15px} }
+
+/* The `hidden` attribute must beat every author rule, including the bare
+   `form{display:flex}` above: without this the Netlify detection form and the
+   no-website form both render on load. */
+[hidden]{display:none !important}
+#pform:not([hidden]){display:block}

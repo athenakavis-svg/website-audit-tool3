@@ -176,6 +176,19 @@ function vizMatrix(pages){
   </div>`;
 }
 
+/* Smooth scrolling is cosmetic. It must never be able to abort a scan, so the
+   preference lookup is guarded rather than called inline. */
+function scrollBehavior(){
+  try {
+    return (typeof matchMedia === 'function' &&
+            matchMedia('(prefers-reduced-motion:reduce)').matches) ? 'auto' : 'smooth';
+  } catch { return 'auto'; }
+}
+function scrollToEl(el){
+  if (!el) return;
+  try { el.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }); } catch {}
+}
+
 /* ── Section nav ──────────────────────────────────────────────────────────
    Built from whatever actually rendered, so the guide view and the customer
    view each get the right set without threading ids through every template. */
@@ -260,10 +273,7 @@ function buildSectionNav(reportEl){
   nav.querySelectorAll('a').forEach(a => a.addEventListener('click', e => {
     e.preventDefault();
     const t = document.getElementById(a.dataset.t);
-    if (t) t.scrollIntoView({
-      behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth',
-      block:'start'
-    });
+    scrollToEl(t);
   }));
 
   // highlight whichever section is nearest the top of the viewport
@@ -740,14 +750,46 @@ function synthAudit(pr, places){
     findings.push({ area:'Local', severity:'critical', label:'No Google Business Profile either',
       detail:'For a local business this is the main way nearby customers find you.' });
 
+  // Every renderer that might see this expects a full shape. Empty objects
+  // throw the moment something reads an array off them.
   return {
     noSite: true,
     finalUrl: 'https://' + host,
     scannedAt: pr.checkedAt || new Date().toISOString(),
     score: { total: null, grade: null, breakdown: [], findings },
     prospect: pr,
-    seo:{}, ux:{}, freshness:{}, blog:{}, social:{}, domain:{}, infra:{}, tls:{}, stack:{}, brand:{},
-    platform:{ detected:[], primary:null, confident:false }
+    seo: { title:null, description:null, titleLength:0, descriptionLength:0, h1s:[], h1Count:0,
+           h2Count:0, h3Count:0, wordCount:0, imageCount:0, imagesMissingAlt:0, internalLinks:0,
+           externalLinks:0, canonical:null, ogImage:null, lang:null, schemaBlocks:0, schemaTypes:[],
+           robotsMeta:null, favicon:false },
+    ux: { https:true, mobileReady:true, forms:0, hasTelLink:false, hasMailLink:false, imageCount:0,
+          responseMs:0, htmlKb:0, redirectHops:0, redirectChain:[], scripts:0, stylesheets:0,
+          lazyImages:0, sizedImages:0, modernFormats:0, compression:null, hsts:false, csp:false,
+          frameOptions:false, xContentType:false },
+    freshness: { sitemapFound:false, robotsTxt:false, pageCount:0, withLastmod:0, staleOverYear:0,
+                 updatedLast90:0, newestLastmod:null, oldestLastmod:null, daysSinceAnyUpdate:null,
+                 copyrightYear:null, notes:[] },
+    blog: { feedFound:false, blogUrlFound:null, postCount:0, latestPostDate:null, daysSinceLastPost:null,
+            postsLast90:0, postsLast365:0, averageGapDays:null, cadence:'unknown', recentPosts:[] },
+    social: { count:0, platforms:[], profiles:[], missingCore:['Facebook','Instagram'],
+              hasAny:false, minimal:false },
+    archive: { queried:false, snapshots:0, firstSeen:null, lastSeen:null, oldSnapshotUrl:null,
+               oldSnapshotYear:null, snapshotUrl:null },
+    domain: { queried:false, domain:host, registrar:null, created:null, expires:null, ageYears:null,
+              daysToExpiry:null, privacyProtected:null, dnssec:null, nameservers:[], statuses:[] },
+    infra: { ip:null, reverseDns:null, hostingProvider:null, networkOwner:null, dnsProvider:null,
+             nameservers:[], emailProvider:pr.emailProvider || null, mxHosts:pr.mxHosts || [],
+             hasEmail:!!pr.hasEmail, cdn:null, registrar:null, allOneProvider:false },
+    tls: { checked:false, valid:null, issuer:null, issuerOrg:null, daysRemaining:null, protocol:null,
+           selfSigned:false, hostnameMatches:null, problem:null, altNames:[], freeCert:null },
+    stack: { count:0, categories:{}, technologies:[], hasAnalytics:false, hasAdPixel:false,
+             hasEmailTool:false, hasChat:false, hasBooking:false, hasStore:false, hasReviews:false,
+             adsWithoutAnalytics:false },
+    brand: { checked:false, base:null, owned:[], taken:[], available:[], unknown:[], note:null },
+    industry: { healthcare:false, confidence:'none', score:0, clinicalTerms:[], billingTerms:[],
+                patientTerms:[], vendors:[], exemptNote:null, likelyCoveredEntity:false, risks:[] },
+    local: {}, content: {}, indexability: {}, placeholder: { isPlaceholder:false },
+    platform: { detected:[], primary:null, confident:false, scores:{} }
   };
 }
 
@@ -1785,7 +1827,7 @@ function psiHtml(p){
   // The speed wins are the persuasive part, so they open by default.
   return `<div class="folds" style="margin-top:38px">
     <h3>Speed and experience, measured by Google</h3>
-    <div class="psi-scores" style="margin-bottom:6px">${cards}</div>
+    <div class="vgauges" style="margin-bottom:6px">${cards}</div>
     <p class="src" style="margin-bottom:14px">Scored by Google Lighthouse on a simulated mobile device. 90 and above is good, below 50 is poor.</p>
 
     ${opps.length ? `<details class="fold" open><summary>Biggest speed wins<span class="count">${opps.length}</span></summary>

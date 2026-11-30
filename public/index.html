@@ -331,8 +331,7 @@ function renderProspect(pr){
   renderQuote();
   wireSave();
   buildSectionNav($('#report'));
-  $('#report').scrollIntoView({
-    behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block:'start' });
+  scrollToEl($('#report'));
 }
 
 /* ── scan ── */
@@ -434,10 +433,7 @@ function renderLive(){
   renderPitch();
   wireSave();
   buildSectionNav($('#report'));
-  $('#report').scrollIntoView({
-    behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth',
-    block: 'start'
-  });
+  scrollToEl($('#report'));
 }
 
 function renderPitch(){
@@ -508,12 +504,57 @@ function renderPitch(){
     });
   });
   updatePitchCount();
+  renderQuote();
 }
 
 function renderQuote(){
   const slot = $('#quoteSlot');
   if (slot) slot.innerHTML = quoteHtml([...picked], quote, author);
   refreshMail();
+}
+
+function updatePitchCount(){
+  const c = $('#pitchCount');
+  if (c) c.textContent = picked.size;
+  const h = $('#pitchHint');
+  if (!h) return;
+  h.innerHTML = picked.size > 6
+    ? `<b style="color:var(--crit)">${picked.size} selected.</b> A shorter list lands better with a customer. Untick anything you are not actually quoting.`
+    : 'Ticked products appear on the customer&rsquo;s report and PDF. This panel does not.';
+}
+
+function renderFit(){
+  const slot = $('#fitSlot');
+  if (slot && lastAudit) slot.innerHTML =
+    fitHtml(lastAudit, lastPsi, lastPlaces && lastPlaces.found !== undefined ? lastPlaces : null, author);
+}
+
+/* ── the slower lookups, each filling its own slot as it lands ── */
+async function runPsi(url){
+  lastPsi = await fetchPsi(url);
+  const slot = $('#psiSlot');
+  if (slot) slot.innerHTML = psiHtml(lastPsi);
+  renderFit();
+  renderPitch();
+  buildSectionNav($('#report'));
+}
+
+async function runPlaces(business){
+  lastPlaces = await fetchPlaces(business);
+  renderFit();
+  renderPitch();
+  const slot = $('#mktgSlot');
+  if (!slot) return;
+  const usable = lastPlaces && lastPlaces.found !== undefined ? lastPlaces : null;
+  slot.innerHTML = marketingHtml(lastAudit, usable);
+  buildSectionNav($('#report'));
+}
+
+async function runCrawl(url, sitemapUrl){
+  lastCrawl = await fetchCrawl(url, sitemapUrl);
+  const slot = $('#seoSlot');
+  if (slot && lastAudit) slot.innerHTML = seoDetailHtml(lastAudit, lastCrawl);
+  buildSectionNav($('#report'));
 }
 
 /* ── follow-up email ── */

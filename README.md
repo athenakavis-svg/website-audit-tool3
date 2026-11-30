@@ -294,6 +294,33 @@ title is free text and replaces every customer-facing mention that used to say
 "guide": the byline, the print cover, the proposal header and the pricing line.
 `roleWord()` in app.js falls back to "representative" when it is blank.
 
+## Feedback button
+
+Bottom right of the guide tool, hidden in print and absent from the customer
+report. Posts to a Netlify form, so there is no mail API, no key and no server.
+
+Each submission carries the kind of feedback, the message, who sent it (name,
+title, email from the sign-in record), the site they were looking at, which
+products they had ticked, the build date and the user agent. A bug report
+therefore arrives traceable rather than as "it broke".
+
+**Turn the email on once**, in Netlify: Forms > tool-feedback > Settings and
+usage > Form notifications > Add notification > Email notification. Netlify only
+registers the form after a deploy that contains it, so do this after deploying.
+
+The hidden `<form name="tool-feedback" data-netlify="true">` near the top of
+index.html is what Netlify detects at build time. The visible panel posts to the
+same form name. `company` is the honeypot field. Bump `BUILD` in index.html when
+you want to tell submissions apart.
+
+## Testing before you deploy
+
+`node test/smoke.js` loads index.html and report.html in jsdom with the real
+app.js and reports any boot error plus whether the sign-in screen actually
+renders. Worth running after any edit to the inline scripts: both #gate and
+#tool start hidden and are unhidden by JavaScript, so a thrown error produces a
+bare header and footer with no clue why. Needs `npm i -D jsdom`.
+
 ## Chrome extension
 
 `extension/` is a Manifest V3 extension. Open a customer site, click the icon, and
