@@ -58,8 +58,25 @@ function roleWord(author){
 }
 
 /* ── who ran the report ── */
-/* The top of the report carries no disclaimer: the standing one at the foot
-   states it is independent and not a GoDaddy product, and it is not optional. */
+/* Both the bar's Save button and the one at the foot of the report do the
+   same thing, so the bar simply drives the real one. */
+function wireShareBar(act){
+  const save = act.querySelector('#tnSave');
+  if (save) save.addEventListener('click', () => {
+    const real = document.getElementById('saveBtn');
+    if (real) real.click();
+  });
+  const copy = act.querySelector('#tnCopy');
+  if (copy) copy.addEventListener('click', async () => {
+    const url = act.querySelector('.tn-lnk');
+    try { await navigator.clipboard.writeText(url.title); } catch {}
+    copy.textContent = 'Copied';
+    setTimeout(() => { copy.textContent = 'Copy link'; }, 1700);
+  });
+}
+
+/* Customer-facing only. The guide knows who they are, so the tool page does
+   not render this; the saved report does, because the customer needs it. */
 function bylineHtml(author, savedAt){
   if (!author || !author.name) return '';
   const when = savedAt ? ` on ${new Date(savedAt).toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'})}` : '';
@@ -371,6 +388,7 @@ function buildSectionNav(reportEl, shareUrl){
 function applyIncludeMarks(root, inc){
   if (!root) return;
   root.querySelectorAll('[data-sec]').forEach(el => {
+    if (el.closest('.topnav')) return;
     const key = el.dataset.sec;
     const on = !inc || inc[key] !== false;
     el.classList.toggle('excluded', !on);
@@ -381,6 +399,8 @@ function applyIncludeMarks(root, inc){
    box swaps from its waiting state to the link itself in place. */
 function showShareLink(url){
   if (!document.getElementById('gate')) return;
+  const act = document.getElementById('tnAct');
+  if (act){ act.innerHTML = shareLinkBarHtml(url); wireShareBar(act); }
   const box = document.getElementById('snShare');
   if (!box) return;
   box.hidden = false;
@@ -1144,7 +1164,7 @@ function emailDraftHtml(audit){
   const seg = (name, list, selected) => `<div class="mseg" data-group="${name}">${list.map(o =>
     `<button type="button" data-val="${esc(o.id)}"${o.id===selected?' class="sel"':''}>${esc(o.label)}</button>`).join('')}</div>`;
 
-  return `<div class="mailer" id="mailer">
+  return `<div class="mailer" id="mailer" data-sec="mailer">
     <header>
       <h3>Follow-up email</h3>
       <p>Written from the products you ticked. Change anything, then copy it across and attach the PDF.</p>
@@ -1644,7 +1664,7 @@ function pitchPanelHtml(suggested, picked, quote, include){
     `<label class="sectog"><input type="checkbox" class="sectogbox" value="${esc(s.key)}"${
       inc[s.key] ? ' checked' : ''}> ${esc(s.label)}</label>`).join('');
 
-  return `<div class="pitch" id="pitch">
+  return `<div class="pitch" id="pitch" data-sec="pitch">
     <header>
       <div>
         <h3>What to pitch</h3>
@@ -2197,22 +2217,34 @@ function bookCta(author, label){
   return `<span class="cta-book off">${esc(text)}</span>`;
 }
 
+/* The one thing the guide reaches for mid-call, so it lives in the bar
+   rather than at the foot of a long report. */
+function shareLinkBarHtml(url){
+  return url
+    ? `<span class="tn-lnk" title="${esc(url)}">${esc(url.replace(/^https?:\/\//,''))}</span>
+       <button type="button" class="tn-copy" id="tnCopy">Copy link</button>
+       <a class="tn-open" href="${esc(url)}" target="_blank" rel="noopener">Open</a>`
+    : `<button type="button" class="tn-save" id="tnSave">Save &amp; create link</button>`;
+}
+
 /* The customer page gets a proper header menu rather than a strip of
    numbers: three plain groups, each a dropdown of the sections inside it.
    Collapses to one "Jump to" menu on a phone. */
 const NAV_GROUPS = [
+  { key:'work',    label:'Pitch and send', secs:['pitch','mailer'], guideOnly:true },
   { key:'results', label:'Your results',   secs:['score','fixfirst','marketing'] },
   { key:'suggest', label:'What we suggest',secs:['fit','healthcare','quote','nextstep'] },
   { key:'tech',    label:'Technical detail',secs:['techhead','detail','seo','setup','speed'] }
 ];
 const NAV_NAMES = {
+  pitch:'What to pitch', mailer:'Follow-up email',
   score:'Your score', fixfirst:'Fix these first', marketing:'Where marketing is leaking',
   fit:'What we would do', healthcare:'Email and compliance', quote:'What it costs',
   nextstep:'What happens next', techhead:'Overview', detail:'Everything we found',
   seo:'How Google sees the site', setup:'How the site is built', speed:'Speed and experience'
 };
 
-function buildTopNav(reportEl){
+function buildTopNav(reportEl, mode, shareUrl){
   if (!reportEl) return;
   document.querySelectorAll('.topnav').forEach(n => n.remove());
 
@@ -2222,10 +2254,12 @@ function buildTopNav(reportEl){
     if (!present.has(k) && !el.classList.contains('excluded')) present.set(k, el);
   });
 
+  const guide = mode === 'guide';
   const groups = NAV_GROUPS
+    .filter(g => guide || !g.guideOnly)
     .map(g => ({ ...g, items: g.secs.filter(k => present.has(k)) }))
     .filter(g => g.items.length);
-  if (groups.length < 2) return;
+  if (groups.length < 2 && !guide) return;
 
   // stable anchors, without clobbering ids the page already relies on
   present.forEach((el, k) => { if (!el.id) el.id = 'sec-' + k; });
@@ -2240,9 +2274,10 @@ function buildTopNav(reportEl){
         <button type="button" class="tn-b" aria-expanded="false">${esc(g.label)}
           <span class="tn-car" aria-hidden="true"></span></button>
         <ul class="tn-m">${g.items.map(k =>
-          `<li><a href="#${esc(present.get(k).id)}" data-sec="${esc(k)}">${
+          `<li><a href="#${esc(present.get(k).id)}" data-target="${esc(k)}">${
             esc(NAV_NAMES[k] || k)}</a></li>`).join('')}</ul>
       </div>`).join('')}
+    ${guide ? `<div class="tn-act" id="tnAct">${shareLinkBarHtml(shareUrl)}</div>` : ''}
   </div>`;
   reportEl.parentNode.insertBefore(nav, reportEl);
 
@@ -2265,6 +2300,9 @@ function buildTopNav(reportEl){
     const t = document.getElementById(a.getAttribute('href').slice(1));
     if (t) scrollToEl(t);
   }));
+
+  const act = nav.querySelector('#tnAct');
+  if (act) wireShareBar(act);
 
   document.addEventListener('click', closeAll);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAll(); });

@@ -350,7 +350,7 @@ function renderProspect(pr){
   renderPitch();
   renderQuote();
   wireSave();
-  buildSectionNav($('#report'), shareLink);
+  buildTopNav($('#report'), 'guide', shareLink);
   scrollToEl($('#report'));
 }
 
@@ -457,7 +457,7 @@ function renderLive(rebuildOnly){
   if (mslot) mslot.innerHTML = marketingHtml(d, places);
   wireSave();
   applyIncludeMarks($('#report'), include);
-  buildSectionNav($('#report'), shareLink);
+  buildTopNav($('#report'), 'guide', shareLink);
   if (!rebuildOnly) scrollToEl($('#report'));
 }
 
@@ -659,7 +659,7 @@ async function runPsi(url){
   applyIncludeMarks($('#report'), include);
   renderFit();
   renderPitch();
-  buildSectionNav($('#report'), shareLink);
+  buildTopNav($('#report'), 'guide', shareLink);
 }
 
 async function runPlaces(business){
@@ -671,7 +671,7 @@ async function runPlaces(business){
   const usable = lastPlaces && lastPlaces.found !== undefined ? lastPlaces : null;
   slot.innerHTML = marketingHtml(lastAudit, usable);
   applyIncludeMarks($('#report'), include);
-  buildSectionNav($('#report'), shareLink);
+  buildTopNav($('#report'), 'guide', shareLink);
 }
 
 async function runCrawl(url, sitemapUrl){
@@ -679,7 +679,7 @@ async function runCrawl(url, sitemapUrl){
   const slot = $('#seoSlot');
   if (slot && lastAudit) slot.innerHTML = seoDetailHtml(lastAudit, lastCrawl);
   applyIncludeMarks($('#report'), include);
-  buildSectionNav($('#report'), shareLink);
+  buildTopNav($('#report'), 'guide', shareLink);
 }
 
 /* ── follow-up email ── */

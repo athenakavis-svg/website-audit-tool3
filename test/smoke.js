@@ -130,7 +130,7 @@ const check = (name, ok, extra) => {
     }
     check('psi gauges rendered', !!d.querySelector('.vgauges'));
     check('crawl section rendered', (r && r.textContent.includes('Across the site')));
-    check('section nav built', !!d.querySelector('.secnav'));
+    check('section nav built', !!d.querySelector('.topnav'));
     const cb = d.querySelector('.pchk');
     if (cb){ cb.checked = !cb.checked; cb.dispatchEvent(new w.Event('change')); }
     await wait(150);
@@ -235,7 +235,10 @@ const check = (name, ok, extra) => {
       check('a quote line can be removed', !d.querySelector('.pline[data-custom]'));
     }
 
-    check('report link box is in the sidebar', !!d.getElementById('snShare'));
+    check('guide bar has the menu', !!d.querySelector('.topnav .tn-g'));
+    check('guide bar offers Save and create link', !!d.getElementById('tnSave'));
+    check('the pitch panel is in the menu',
+      [...d.querySelectorAll('.topnav .tn-m a')].some(a => a.dataset.target === 'pitch'));
     check('no prepared-by card on the guide view', !d.querySelector('.byline'));
 
     check('ticking a product does not throw', errors.length === 0, errors.join('; ')); }
@@ -288,6 +291,9 @@ const check = (name, ok, extra) => {
     check('prepared-by card is on the customer page', !!d.querySelector('.byline'));
     check('no guide sidebar on the customer page', !d.querySelector('.secnav'));
     check('no report-link box on the customer page', !d.getElementById('snShare'));
+    check('no save button in the customer menu', !d.getElementById('tnSave'));
+    check('no affiliation pill in the customer masthead', !d.querySelector('.masthead .by'));
+    check('the standing disclaimer is still there', !!d.querySelector('.disclaimer'));
     check('no pitch panel on the customer page', !d.querySelector('.pitch'));
     check('no email composer on the customer page', !d.querySelector('.mailer'));
     check('no save bar on the customer page', !d.getElementById('saveBtn'));
@@ -296,7 +302,9 @@ const check = (name, ok, extra) => {
     w.buildSectionNav(d.getElementById('report'), 'https://example.com/r/x');
     w.showShareLink('https://example.com/r/x');
     check('guide builders refuse to run here',
-      !d.querySelector('.secnav') && !d.getElementById('snShare')); }
+      !d.querySelector('.secnav') && !d.getElementById('snShare'));
+    check('no pitch entry in the customer menu',
+      ![...d.querySelectorAll('.topnav .tn-m a')].some(a => a.dataset.target === 'pitch')); }
 
   console.log(failures ? `\n${failures} FAILED\n` : '\nall checks passed\n');
   process.exit(failures ? 1 : 0);

@@ -1239,3 +1239,28 @@ details.fold{border-bottom:1px solid var(--hair)}
 .plf-plan input,.plf-doms input{width:100%}
 .qdetail{font-size:.86rem;color:var(--mint-ink);font-weight:600;margin-top:5px;line-height:1.5}
 @media print{ .qdetail{color:#1a1a1a;font-size:9pt} }
+
+/* ── Guide bar: the menu and the share action, always on screen ── */
+.tn-act{margin-left:auto;display:flex;align-items:center;gap:8px;min-width:0}
+.tn-save{font:inherit;font-size:.86rem;font-weight:800;background:var(--mint);color:var(--ink);
+  border:0;border-radius:999px;padding:10px 20px;cursor:pointer;white-space:nowrap;
+  box-shadow:0 2px 0 rgba(17,17,17,.14)}
+.tn-save:hover{background:#fff;box-shadow:0 0 0 2px var(--ink) inset}
+.tn-lnk{font-size:.78rem;color:var(--ink-3);background:var(--paper);border:1px solid var(--rule);
+  border-radius:7px;padding:7px 10px;max-width:260px;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap;font-variant-numeric:tabular-nums}
+.tn-copy,.tn-open{font:inherit;font-size:.8rem;font-weight:700;border-radius:8px;padding:8px 13px;
+  cursor:pointer;white-space:nowrap;text-decoration:none;line-height:1.2;border:0}
+.tn-copy{background:var(--ink);color:#fff}
+.tn-copy:hover{background:var(--mint-deep);color:var(--ink)}
+.tn-open{background:0;border:1px solid var(--rule);color:var(--ink-3)}
+.tn-open:hover{border-color:var(--ink);color:var(--ink)}
+/* the sticky bar must not cover the heading it jumps to */
+[data-sec]{scroll-margin-top:72px}
+@media (max-width:860px){
+  .tn-act{width:100%;margin-left:0;order:3}
+  .tn-save{width:100%;text-align:center}
+  .tn-lnk{flex:1}
+}
+/* the sidebar is replaced by the bar on both pages */
+.secnav,.sn-share{display:none !important}
