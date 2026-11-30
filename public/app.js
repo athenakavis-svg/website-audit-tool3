@@ -2217,6 +2217,18 @@ function bookCta(author, label){
   return `<span class="cta-book off">${esc(text)}</span>`;
 }
 
+/* The masthead is sticky at top:0 too, so the bar has to pin below it
+   rather than behind it. Its height changes when it wraps, so measure. */
+function syncMastHeight(){
+  const m = document.querySelector('.mast');
+  const h = m ? Math.round(m.getBoundingClientRect().height) : 0;
+  document.documentElement.style.setProperty('--mast-h', h + 'px');
+}
+if (typeof window !== 'undefined'){
+  window.addEventListener('resize', syncMastHeight);
+  window.addEventListener('load', syncMastHeight);
+}
+
 /* The one thing the guide reaches for mid-call, so it lives in the bar
    rather than at the foot of a long report. */
 function shareLinkBarHtml(url){
@@ -2280,6 +2292,7 @@ function buildTopNav(reportEl, mode, shareUrl){
     ${guide ? `<div class="tn-act" id="tnAct">${shareLinkBarHtml(shareUrl)}</div>` : ''}
   </div>`;
   reportEl.parentNode.insertBefore(nav, reportEl);
+  syncMastHeight();
 
   const closeAll = () => nav.querySelectorAll('.tn-g.open').forEach(g => {
     g.classList.remove('open');

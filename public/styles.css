@@ -1200,7 +1200,7 @@ details.fold{border-bottom:1px solid var(--hair)}
 }
 
 /* ── Customer page header menu ── */
-.topnav{position:sticky;top:0;z-index:40;background:rgba(255,255,255,.96);
+.topnav{position:sticky;top:var(--mast-h,56px);z-index:40;background:rgba(255,255,255,.97);
   backdrop-filter:saturate(180%) blur(8px);border-bottom:1px solid var(--hair)}
 .tn-in{max-width:var(--wrap,1040px);margin:0 auto;padding:0 clamp(16px,4vw,28px);
   display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-height:54px}
@@ -1256,7 +1256,7 @@ details.fold{border-bottom:1px solid var(--hair)}
 .tn-open{background:0;border:1px solid var(--rule);color:var(--ink-3)}
 .tn-open:hover{border-color:var(--ink);color:var(--ink)}
 /* the sticky bar must not cover the heading it jumps to */
-[data-sec]{scroll-margin-top:72px}
+[data-sec]{scroll-margin-top:calc(var(--mast-h,56px) + 70px)}
 @media (max-width:860px){
   .tn-act{width:100%;margin-left:0;order:3}
   .tn-save{width:100%;text-align:center}
