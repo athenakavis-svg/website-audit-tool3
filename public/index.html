@@ -25,15 +25,80 @@
 </form>
 
 
-<header class="mast">
-  <div class="wrap">
-    <!-- BRANDING: text wordmark only. Do not add the GoDaddy logo without written brand approval. -->
-    <div class="brand">Website Health Check</div>
-    <div class="by">Independent &middot; Not affiliated with GoDaddy</div>
+<!-- Application shell. Pre-scan the bar is a start screen; once a scan has run
+     it collapses to a compact sticky toolbar and the workspaces take over. -->
+<header class="appbar" id="appbar">
+  <div class="ab-row">
+    <div class="ab-brand">
+      <span class="ab-mark">Web<b>Audit</b>Now</span>
+      <span class="ab-indep">Independent project</span>
+    </div>
+
+    <form id="form" class="ab-scan">
+      <label class="field" for="url">
+        <span class="scheme">https://</span>
+        <input type="text" id="url" name="url" placeholder="yourbusiness.com"
+               autocomplete="url" spellcheck="false" required>
+      </label>
+      <button class="go" type="submit" id="submit">Run audit</button>
+    </form>
+
+    <div class="ab-cur" id="abCur" hidden>
+      <span class="ab-dom" id="abDom"></span>
+      <span class="ab-stat" id="abStat">Ready</span>
+    </div>
+
+    <div class="ab-acts">
+      <button type="button" class="ab-new" id="abNew" hidden>New audit</button>
+      <button type="button" class="ab-quote" id="abQuote" hidden>
+        <span class="ab-count" id="abCount">0</span> selected
+        <span class="ab-qlabel">Quote &amp; send</span>
+      </button>
+      <button type="button" class="ab-me" id="abMe" title="Your details" hidden>
+        <span id="abInit">&mdash;</span>
+      </button>
+    </div>
   </div>
+
+  <!-- shown only before the first scan -->
+  <div class="ab-start" id="abStart">
+    <h1>See what a website looks like to Google.</h1>
+    <p>Enter an address and this reads the page the way a search engine does: what it can
+       understand, how fast it loads, when the site was last touched, and whether the blog
+       is still running.</p>
+    <p class="nositelink"><button type="button" id="noSiteToggle">They don&rsquo;t have a website</button></p>
+
+    <form id="pform" hidden>
+      <div class="pfgrid">
+        <div><label for="pName">Business name</label>
+          <input type="text" id="pName" placeholder="Joe&rsquo;s Plumbing" autocomplete="off"></div>
+        <div><label for="pCity">Town or city <span class="opt">optional</span></label>
+          <input type="text" id="pCity" placeholder="Las Vegas, NV" autocomplete="off"></div>
+        <div><label for="pDom">Domain they already own <span class="opt">optional</span></label>
+          <input type="text" id="pDom" placeholder="joesplumbing.com" autocomplete="off" spellcheck="false"></div>
+      </div>
+      <div class="pfbtns">
+        <button class="go" type="submit" id="pSubmit">Build a proposal</button>
+        <button type="button" class="linkish" id="backToScan">Back to scanning a site</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="status" id="status" role="status" aria-live="polite">
+    <span id="statusText">Reading the page&hellip;</span>
+    <div class="bar"><i></i></div>
+  </div>
+  <div class="error" id="error" role="alert"></div>
 </header>
 
-<main class="wrap">
+<nav class="wsnav" id="wsnav" hidden aria-label="Workspaces">
+  <button type="button" data-ws="overview" class="sel">Overview</button>
+  <button type="button" data-ws="opps">Sales opportunities<span class="wsn-n" id="wsnOpps"></span></button>
+  <button type="button" data-ws="audit">Full audit</button>
+  <button type="button" data-ws="send">Quote &amp; send</button>
+</nav>
+
+<main class="appmain" id="appmain">
 
   <!-- Shown until the person identifies themselves -->
   <section class="gate" id="gate" hidden>
@@ -60,62 +125,33 @@
     <label for="ph">Direct phone <span class="opt">optional</span></label>
     <input type="tel" id="ph" autocomplete="tel" placeholder="(480) 555-0123">
 
-    <label for="bk">Scheduling link <span class="opt">Calendly, Acuity, Bookings, anything</span></label>
+    <label for="bk">Scheduling link <span class="opt">optional</span></label>
     <input type="url" id="bk" spellcheck="false" placeholder="calendly.com/yourname">
-    <p class="hint">Pasted here once and saved. It becomes the &ldquo;book a time&rdquo; link in every
-       follow-up email the tool writes for you.</p>
+    <p class="hint">Calendly, Acuity, Bookings. Becomes the Book a call button on the customer&rsquo;s report and in your follow-up email.</p>
 
     <div class="err" id="gateErr"></div>
     <button type="button" id="gateGo">Start using the tool</button>
-
-    <p class="fine">Phone and booking link are used in the follow-up email the tool drafts for you.
-       Stored in this browser only, and included on reports you save and share. Nothing else is collected. Use a contact you are happy for customers to reply to.</p>
   </section>
 
-  <!-- The tool itself -->
   <div id="tool" hidden>
-    <section class="hero">
-      <h1>See what your website looks like to Google.</h1>
-      <p>Enter an address and this will read the page the way a search engine does: what it can understand, how quickly it loads, when the site was last touched, and whether the blog is still running.</p>
+    <div class="whoami" id="whoami"></div>
 
-      <form id="form">
-        <label class="field" for="url">
-          <span class="scheme">https://</span>
-          <input type="text" id="url" name="url" placeholder="yourbusiness.com" autocomplete="url" spellcheck="false" required>
-        </label>
-        <button class="go" type="submit" id="submit">Run the check</button>
-      </form>
-
-      <p class="nositelink"><button type="button" id="noSiteToggle">They don&rsquo;t have a website</button></p>
-
-      <form id="pform" hidden>
-        <div class="pfgrid">
-          <div><label for="pName">Business name</label>
-            <input type="text" id="pName" placeholder="Joe&rsquo;s Plumbing" autocomplete="off"></div>
-          <div><label for="pCity">Town or city <span class="opt">optional</span></label>
-            <input type="text" id="pCity" placeholder="Las Vegas, NV" autocomplete="off"></div>
-          <div><label for="pDom">Domain they already own <span class="opt">optional</span></label>
-            <input type="text" id="pDom" placeholder="joesplumbing.com" autocomplete="off" spellcheck="false"></div>
-        </div>
-        <div class="pfbtns">
-          <button class="go" type="submit" id="pSubmit">Build a proposal</button>
-          <button type="button" class="linkish" id="backToScan">Back to scanning a site</button>
-        </div>
-      </form>
-
-      <div class="whoami" id="whoami"></div>
-
-      <div class="status" id="status" role="status" aria-live="polite">
-        <span id="statusText">Reading the page&hellip;</span>
-        <div class="bar"><i></i></div>
-      </div>
-      <div class="error" id="error" role="alert"></div>
-    </section>
-
-    <section id="report" aria-live="polite"></section>
+    <!-- One workspace visible at a time. Switching never re-renders state. -->
+    <div id="ws-overview" class="ws" aria-live="polite"></div>
+    <div id="ws-opps" class="ws" hidden></div>
+    <section id="report" class="ws" hidden aria-live="polite"></section>
+    <div id="ws-send" class="ws" hidden></div>
   </div>
 
 </main>
+
+<aside class="qdrawer" id="qdrawer" hidden aria-label="Quote">
+  <header class="qd-head">
+    <h3>Quote</h3>
+    <button type="button" class="qd-close" id="qdClose" aria-label="Hide the quote">&rsaquo;</button>
+  </header>
+  <div class="qd-body" id="qdBody"></div>
+</aside>
 
 <footer>
   <div class="wrap">
@@ -168,6 +204,7 @@
 <script src="/app.js"></script>
 <script>
 const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
 const STORE_KEY = 'whc.author';
 
 let author = null;
@@ -179,6 +216,8 @@ let picked = new Set();
 /* Products the guide has taken off on purpose. Without this, every
    re-render put the scan's own suggestions straight back. */
 let dismissed = new Set();
+/* Internal only. Never written into a saved report. */
+let oppState = {};
 
 /* Every product that lands in the quote starts on the term it is normally
    sold on, so no line ever shows a blank term. */
@@ -238,6 +277,34 @@ function showTool(){
   $('#switchUser').addEventListener('click', showGate);
 }
 
+/* ── Shell wiring ─────────────────────────────────────────────────── */
+$$('#wsnav button').forEach(b =>
+  b.addEventListener('click', () => switchWs(b.dataset.ws)));
+
+$('#abQuote').addEventListener('click', () => switchWs('send'));
+
+$('#abNew').addEventListener('click', () => {
+  const dirty = picked.size || (quote.customs || []).length;
+  if (dirty && !confirm('Start a new audit? The current quote and its pricing will be cleared.')) return;
+  location.href = location.pathname;
+});
+
+$('#abMe').addEventListener('click', () => {
+  $('#gate').hidden = false;
+  $('#tool').hidden = true;
+  $('#wsnav').hidden = true;
+  window.scrollTo({ top: 0, behavior: scrollBehavior() });
+});
+
+/* Keyboard: 1-4 jump between workspaces when not typing. */
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const t = e.target;
+  if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+  const map = { '1':'overview', '2':'opps', '3':'audit', '4':'send' };
+  if (map[e.key] && lastAudit){ e.preventDefault(); switchWs(map[e.key]); }
+});
+
 $('#gateGo').addEventListener('click', () => {
   const first = $('#fn').value.trim();
   const last  = $('#ln').value.trim();
@@ -289,7 +356,7 @@ $('#pform').addEventListener('submit', async e => {
   $('#status').classList.add('on');
   $('#statusText').textContent = 'Checking domains and listings\u2026';
   lastAudit = null; lastPsi = null; lastPlaces = null; lastCrawl = null;
-  picked = new Set(); dismissed = new Set();
+  picked = new Set(); dismissed = new Set(); oppState = {};
   quote = { prices:{}, terms:{}, qty:{}, tier:{}, detail:{}, customs:[], intro:'', total:'' };
   shareLink = ''; mailEdited = false;
 
@@ -366,7 +433,7 @@ $('#form').addEventListener('submit', async e => {
   $('#report').classList.remove('on');
   $('#status').classList.add('on');
   lastAudit = null; lastPsi = null; lastPlaces = null; lastCrawl = null;
-  suggested = {}; picked = new Set(); dismissed = new Set();
+  suggested = {}; picked = new Set(); dismissed = new Set(); oppState = {};
   quote = { prices:{}, terms:{}, qty:{}, customs:[], intro:'', total:'' };
   shareLink = ''; mailEdited = false;
 
@@ -394,18 +461,136 @@ $('#form').addEventListener('submit', async e => {
   } finally {
     clearInterval(ticker);
     $('#status').classList.remove('on');
-    btn.disabled = false; btn.textContent = 'Run the check';
+    btn.disabled = false; btn.textContent = 'Run audit';
   }
 });
+
+/* ── Workspaces ───────────────────────────────────────────────────────
+   Four containers, one visible at a time. Nothing is re-fetched or reset
+   when switching: every workspace reads the same module-level state. */
+let workspace = 'overview';
+
+function switchWs(name, opts){
+  if (!name) return;
+  workspace = name;
+  ['overview','opps','audit','send'].forEach(k => {
+    const el = k === 'audit' ? $('#report') : $('#ws-' + k);
+    if (el) el.hidden = (k !== name);
+  });
+  $$('#wsnav button').forEach(b => b.classList.toggle('sel', b.dataset.ws === name));
+  if (!(opts && opts.keepScroll)) window.scrollTo({ top: 0, behavior: scrollBehavior() });
+}
+
+function sharebarHtml(){
+  return '<div class="sharebar" id="sharebar">' +
+    (shareLink
+      ? '<h4>Link ready</h4><p>This report is frozen as of now. The customer sees exactly what you see.</p>' +
+        '<div class="link"><input type="text" id="shareLinkBox" value="' + esc(shareLink) + '" readonly>' +
+        '<button type="button" id="copyBtn">Copy</button>' +
+        '<button type="button" class="ghost" id="openBtn">Open</button></div>' +
+        '<p class="note">Anyone with this link can view the report.</p>'
+      : '<h4>Share this with the customer</h4>' +
+        '<p>Saves the results exactly as they are now, with your name on them, at a permanent link.</p>' +
+        '<div class="link"><button type="button" id="saveBtn">Save &amp; create link</button></div>' +
+        '<p class="note" id="saveNote"></p>') +
+    '</div>';
+}
+
+function appbarSync(){
+  const init = $('#abInit'), me = $('#abMe');
+  if (init && author && author.name){
+    init.textContent = author.name.split(/\s+/).map(w => w[0]).join('').slice(0,2).toUpperCase();
+    if (me) me.hidden = false;
+  }
+  const d = lastAudit;
+  const cur = $('#abCur');
+  if (d && cur){
+    let host = '';
+    try { host = new URL(d.finalUrl).hostname.replace(/^www\./,''); }
+    catch { host = (d.prospect && d.prospect.name) || 'No website'; }
+    $('#abDom').textContent = host;
+    cur.hidden = false;
+  }
+  const n = picked.size + (quote.customs || []).length;
+  const c = $('#abCount');
+  if (c) c.textContent = n;
+  const q = $('#abQuote');
+  if (q){ q.hidden = !d; q.classList.toggle('has', n > 0); }
+  const nw = $('#abNew');  if (nw) nw.hidden = !d;
+  const nav = $('#wsnav'); if (nav) nav.hidden = !d;
+  const on = $('#wsnOpps');
+  if (on) on.textContent = Object.keys(suggested || {}).length || '';
+  document.body.classList.toggle('has-scan', !!d);
+}
+
+function setScanStatus(txt){
+  const el = $('#abStat');
+  if (el) el.textContent = txt;
+}
+
+function renderOverview(){
+  const el = $('#ws-overview');
+  if (!el || !lastAudit) return;
+  const d = lastAudit;
+  const places = lastPlaces && lastPlaces.found !== undefined ? lastPlaces : null;
+  el.innerHTML =
+    glanceHtml(d, lastPsi, places, suggested) +
+    startHereHtml(d, lastPsi, places, suggested, picked) +
+    winsHtml(d, lastPsi, places) +
+    techProfileHtml(d) +
+    catSummaryHtml(d);
+  wireOppCards(el);
+  el.querySelectorAll('[data-goaudit]').forEach(b =>
+    b.addEventListener('click', () => switchWs('audit')));
+}
+
+function renderOpps(){
+  const el = $('#ws-opps');
+  if (!el || !lastAudit) return;
+  el.innerHTML = oppsWorkspaceHtml(suggested, picked, dismissed, oppState);
+  wireOppCards(el);
+  const search = el.querySelector('#oppSearch');
+  if (search) search.addEventListener('input', () => {
+    const q = search.value.trim().toLowerCase();
+    el.querySelectorAll('.opp[data-search]').forEach(c =>
+      c.hidden = !!q && !c.dataset.search.includes(q));
+  });
+}
+
+/* Add to quote, mark discussed, dismiss. All three work from any workspace. */
+function wireOppCards(root){
+  root.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => {
+    const id = b.dataset.add;
+    if (picked.has(id)){ picked.delete(id); dismissed.add(id); }
+    else { picked.add(id); dismissed.delete(id); seedTerms([id]); }
+    renderPitch(); renderOverview(); renderOpps(); appbarSync();
+  }));
+  root.querySelectorAll('[data-ev]').forEach(b => b.addEventListener('click', () => {
+    switchWs('audit');
+    const t = $('#report').querySelector('[data-sec="fixfirst"]') || $('#report');
+    if (t) scrollToEl(t);
+  }));
+  root.querySelectorAll('[data-talked]').forEach(b => b.addEventListener('click', () => {
+    const id = b.dataset.talked;
+    oppState[id] = oppState[id] === 'discussed' ? null : 'discussed';
+    renderOpps(); renderOverview();
+  }));
+  root.querySelectorAll('[data-drop]').forEach(b => b.addEventListener('click', () => {
+    const id = b.dataset.drop;
+    if (oppState[id] === 'dropped'){ oppState[id] = null; }
+    else { oppState[id] = 'dropped'; picked.delete(id); dismissed.add(id); }
+    renderPitch(); renderOpps(); renderOverview(); appbarSync();
+  }));
+}
 
 function renderLive(rebuildOnly){
   const d = lastAudit;
   const host = new URL(d.finalUrl).hostname;
-  const inc = include;
   const places = lastPlaces && lastPlaces.found !== undefined ? lastPlaces : null;
 
-  document.title = host + ' \u2014 Website Health Check';
+  document.title = host + ' — WebAuditNow';
 
+  /* Full audit workspace: every existing technical block, unchanged. */
   $('#report').innerHTML =
     printCoverHtml(d, author, null) +
     '<div class="report-head"><div>' +
@@ -415,42 +600,27 @@ function renderLive(rebuildOnly){
       '</div></div>' +
       '<div class="actions"><button onclick="window.print()">Save as PDF</button></div>' +
     '</div>' +
+    '<div id="fitSlot"></div>' +
+    '<div id="mktgSlot"></div>' +
+    auditHtml(d) +
+    '<div id="seoSlot">' + seoDetailHtml(d, lastCrawl) + '</div>' +
+    infraHtml(d) +
+    '<div id="psiSlot">' + (lastPsi ? psiHtml(lastPsi) : '<div class="sect noprint" data-sec="speed">' +
+      '<h3>Speed and experience, measured by Google</h3>' +
+      '<div class="pending"><span class="dot"></span>Running Google’s Lighthouse test. This usually takes 15 to 30 seconds.</div>' +
+      '</div>') + '</div>' +
+    disclaimerHtml(true) +
+    printFootHtml();
+  $('#report').classList.add('on');
 
+  /* Quote and send workspace: pitch, compliance, quote, email, share. */
+  $('#ws-send').innerHTML =
     '<div id="pitchSlot"></div>' +
     complianceHtml(d, true) +
     '<div id="quoteSlot"></div>' +
     '<div id="mailSlot"></div>' +
+    sharebarHtml();
 
-    '<div class="sharebar" id="sharebar">' +
-      (shareLink
-        ? '<h4>Link ready</h4><p>This report is frozen as of now. The customer sees exactly what you see.</p>' +
-          '<div class="link"><input type="text" id="shareLinkBox" value="' + esc(shareLink) + '" readonly>' +
-          '<button type="button" id="copyBtn">Copy</button>' +
-          '<button type="button" class="ghost" id="openBtn">Open</button></div>' +
-          '<p class="note">Anyone with this link can view the report.</p>'
-        : '<h4>Share this with the customer</h4>' +
-          '<p>Saves the results exactly as they are now, with your name on them, at a permanent link.</p>' +
-          '<div class="link"><button type="button" id="saveBtn">Save &amp; create link</button></div>' +
-          '<p class="note" id="saveNote"></p>') +
-    '</div>' +
-
-    '<div id="fitSlot"></div>' +
-    '<div id="mktgSlot"></div>' +
-
-    auditHtml(d) +
-
-    '<div id="seoSlot">' + seoDetailHtml(d, lastCrawl) + '</div>' +
-    infraHtml(d) +
-
-    '<div id="psiSlot">' + (lastPsi ? psiHtml(lastPsi) : '<div class="sect noprint" data-sec="speed">' +
-      '<h3>Speed and experience, measured by Google</h3>' +
-      '<div class="pending"><span class="dot"></span>Running Google\u2019s Lighthouse test. This usually takes 15 to 30 seconds.</div>' +
-      '</div>') + '</div>' +
-
-    disclaimerHtml(true) +
-    printFootHtml();
-
-  $('#report').classList.add('on');
   renderPitch();
   renderFit();
   const mslot = $('#mktgSlot');
@@ -458,8 +628,14 @@ function renderLive(rebuildOnly){
   wireSave();
   applyIncludeMarks($('#report'), include);
   buildTopNav($('#report'), 'guide', shareLink);
-  if (!rebuildOnly) scrollToEl($('#report'));
+
+  renderOverview();
+  renderOpps();
+  appbarSync();
+
+  if (!rebuildOnly) switchWs(workspace === 'overview' ? 'overview' : workspace);
 }
+
 
 function renderPitch(){
   const slot = $('#pitchSlot');
@@ -467,12 +643,9 @@ function renderPitch(){
   if (!lastAudit.noSite)
     suggested = matchProducts(lastAudit, lastPsi, lastPlaces && lastPlaces.found !== undefined ? lastPlaces : null);
 
-  // keep anything ticked by hand, add anything newly matched
-  const auto = new Set(Object.keys(suggested));
-  const prevAuto = new Set((slot.dataset.autoIds || '').split(',').filter(Boolean));
-  const manual = [...picked].filter(id => !prevAuto.has(id));
-  slot.dataset.autoIds = [...auto].join(',');
-  picked = new Set([...auto, ...manual].filter(id => !dismissed.has(id)));
+  /* The scan suggests; the guide selects. Nothing is added to the quote
+     automatically, so a product only reaches the customer on purpose. */
+  picked = new Set([...picked].filter(id => !dismissed.has(id)));
   seedTerms([...picked]);
 
   slot.innerHTML = pitchPanelHtml(suggested, picked, quote, include);

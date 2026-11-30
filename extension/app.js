@@ -2220,9 +2220,13 @@ function bookCta(author, label){
 /* The masthead is sticky at top:0 too, so the bar has to pin below it
    rather than behind it. Its height changes when it wraps, so measure. */
 function syncMastHeight(){
-  const m = document.querySelector('.mast');
+  const m = document.querySelector('.mast') || document.querySelector('.appbar');
   const h = m ? Math.round(m.getBoundingClientRect().height) : 0;
   document.documentElement.style.setProperty('--mast-h', h + 'px');
+  // the workspace nav pins under the toolbar row, not the whole bar
+  const row = document.querySelector('.ab-row');
+  if (row) document.documentElement.style.setProperty('--ab-h',
+    Math.round(row.getBoundingClientRect().height) + 'px');
 }
 if (typeof window !== 'undefined'){
   window.addEventListener('resize', syncMastHeight);
@@ -2363,6 +2367,373 @@ function nextStepHtml(author){
       ${ways.length ? `<span class="ns-or">or ${ways.join(', or ')}</span>` : ''}
     </div>
   </div>`;
+}
+
+/* What to say, and what to ask. Presentation only: these never affect which
+   products the scan suggests, and an opportunity with no evidence gets no
+   card at all. */
+const TALK = {
+  'wds-wp': { say:'A rebuild on WordPress fixes the structure rather than papering over it, and everything you have now carries across.',
+              ask:'When you look at the site today, what bothers you most about it?' },
+  'wds-airo':{ say:'A professional build gets you something you are proud to send people to, without you having to maintain it.',
+              ask:'Who built the site originally, and who keeps it up to date now?' },
+  wsm:      { say:'If you would rather drive it yourself, the builder gets a tidy site live quickly.',
+              ask:'Would you rather run the site yourself or have someone handle it?' },
+  care:     { say:'Someone looks after the updates and the small changes so the site does not drift.',
+              ask:'When something on the site needs changing, who does it at the moment?' },
+  dms:      { say:'The website is only part of it. Most of the gap is in how people find you and what they see when they check you out.',
+              ask:'How are people finding you at the moment?' },
+  seo:      { say:'There are specific things search engines cannot read on the site today, and those are fixable.',
+              ask:'When someone searches for what you do in your area, where do you come up?' },
+  m365:     { say:'Email on your own domain, with the Office apps and a mailbox per person.',
+              ask:'What are you using for email at the moment?' },
+  ssl:      { say:'The certificate is what stops browsers showing a warning before anyone sees the site.',
+              ask:'Has anyone mentioned seeing a security warning on your site?' },
+  security: { say:'Daily scanning and a firewall, plus someone to clean it up if anything does get in.',
+              ask:'If the site went down or got defaced tomorrow, who would you call?' },
+  backup:   { say:'A daily copy you can roll back to, which matters most the week something breaks.',
+              ask:'Do you know where a backup of the site lives right now?' },
+  domainprot:{ say:'Keeps the registration private and stops the domain being moved without your say-so.',
+              ask:'Who else has access to the domain account?' },
+  brandtlds:{ say:'Registering the close variants keeps someone else from picking them up and sending your customers elsewhere.',
+              ask:'Has anyone ever told you they went to the wrong website looking for you?' },
+  domainrenew:{ say:'Worth getting the renewal on a longer term so it cannot lapse by accident.',
+              ask:'Is the domain on auto-renew, and is the card on it current?' },
+  mwp:      { say:'WordPress hosting with the updates, backups and caching handled for you.',
+              ask:'Where is the site hosted at the moment?' },
+  hosting:  { say:'Hosting with the usual bits included, and room for more than one site.',
+              ask:'How is the hosting working out for you?' },
+  wpsupport:{ say:'Someone on the end of the phone when WordPress does something unexpected.',
+              ask:'When something breaks on the site, how do you usually get it sorted?' },
+  store:    { say:'Selling online, with stock and payments in one place rather than bolted together.',
+              ask:'Are you selling anything online today, or is it all over the phone?' },
+  payments: { say:'Invoices that go out by email or a link, with card and bank payments built in.',
+              ask:'How are you invoicing and getting paid at the moment?' },
+  paylinks: { say:'A link or a QR code that takes payment, without needing a store at all.',
+              ask:'How do people pay you today?' },
+  pos:      { say:'The counter and the website share one catalogue, so stock stays straight.',
+              ask:'What are you using at the counter at the moment?' },
+  logo:     { say:'A proper logo and the files to use it everywhere, so everything matches.',
+              ask:'Do you have the original logo files, or just the version on the site?' },
+  phone:    { say:'A business number on the same handset, so personal and work calls stay apart.',
+              ask:'Are business calls coming through to your personal mobile?' },
+  vps:      { say:'A private server when a shared one stops keeping up.',
+              ask:'Has the site been feeling slow or going down at busy times?' },
+  nodejs:   { say:'Deploys the app straight from the repo, with the build handled for you.',
+              ask:'Who is looking after the application side at the moment?' }
+};
+
+/* ── Overview: understand the customer in ten seconds ─────────────────
+   Reads only what the scan already produced. Nothing here re-derives a
+   score or invents a finding. */
+
+function statTile(label, value, note, tone){
+  return `<div class="stat ${tone || ''}">
+    <div class="stat-v">${esc(String(value))}</div>
+    <div class="stat-l">${esc(label)}</div>
+    ${note ? `<div class="stat-n">${esc(note)}</div>` : ''}
+  </div>`;
+}
+
+function glanceHtml(d, psi, places, suggested){
+  const s = d.score || {};
+  const tiles = [];
+  if (typeof s.total === 'number')
+    tiles.push(statTile('WebAuditNow health score', `${s.total}/100`,
+      `Grade ${s.grade}. Our own scoring, not Google.`,
+      s.total >= 80 ? 'good' : s.total >= 60 ? 'mid' : 'bad'));
+
+  const sc = (psi && psi.scores) || {};
+  if (sc.performance !== null && sc.performance !== undefined)
+    tiles.push(statTile('Google Lighthouse, mobile speed', sc.performance,
+      'Measured by Google', sc.performance >= 80 ? 'good' : sc.performance >= 50 ? 'mid' : 'bad'));
+  if (sc.seo !== null && sc.seo !== undefined)
+    tiles.push(statTile('Google Lighthouse, SEO', sc.seo,
+      'Technical only, not rankings', sc.seo >= 80 ? 'good' : sc.seo >= 50 ? 'mid' : 'bad'));
+
+  if (places && places.found){
+    if (places.rating) tiles.push(statTile('Google rating', places.rating,
+      places.reviews ? `${places.reviews} reviews` : 'Review count unavailable',
+      places.rating >= 4.5 ? 'good' : places.rating >= 3.5 ? 'mid' : 'bad'));
+    else tiles.push(statTile('Google listing', 'Found', 'No rating published'));
+  } else if (places) {
+    tiles.push(statTile('Google listing', 'Not found', 'Could not be matched automatically'));
+  }
+
+  const findings = (s.findings || []).length;
+  if (findings) tiles.push(statTile('Findings', findings, 'Across all four areas'));
+  const opps = Object.keys(suggested || {}).length;
+  tiles.push(statTile('Suggested opportunities', opps,
+    opps ? 'Review before quoting' : 'Nothing matched automatically'));
+
+  return `<section class="ovsec" data-sec="glance">
+    <h3>Customer at a glance</h3>
+    <div class="stats">${tiles.join('')}</div>
+  </section>`;
+}
+
+/* The three to lead with. Nothing is invented: a card only exists where the
+   scan produced a reason, and the reason shown is the scan's own words. */
+function startHereHtml(d, psi, places, suggested, picked){
+  const ids = Object.keys(suggested || {});
+  if (!ids.length) return `<section class="ovsec" data-sec="start">
+    <h3>Start here</h3>
+    <p class="ovnote">Nothing matched automatically on this scan. The full catalogue is
+       in Sales opportunities, and the audit is worth a read before you pitch.</p>
+  </section>`;
+
+  const cards = ids.slice(0, 3).map(id => {
+    const p = PRODUCTS.find(x => x.id === id);
+    if (!p) return '';
+    const t = TALK[id] || {};
+    const on = picked && picked.has && picked.has(id);
+    return `<article class="opp" data-id="${esc(id)}">
+      <header>
+        <div>
+          <h4>${esc(p.name)}</h4>
+          <span class="opp-cat">${esc(p.cat)}</span>
+        </div>
+        <button type="button" class="opp-add${on ? ' on' : ''}" data-add="${esc(id)}">
+          ${on ? 'On the quote' : 'Add to quote'}</button>
+      </header>
+      <div class="opp-ev"><span class="opp-k">What the scan found</span>
+        <p>${esc(suggested[id])}</p></div>
+      ${t.say ? `<div class="opp-say"><span class="opp-k">Talking point</span>
+        <p>${esc(t.say)}</p></div>` : ''}
+      ${t.ask ? `<div class="opp-ask"><span class="opp-k">Ask them</span>
+        <p>${esc(t.ask)}</p></div>` : ''}
+      <footer>
+        <button type="button" class="opp-ev-link" data-ev="${esc(id)}">View evidence</button>
+        <a href="${esc(p.url)}" target="_blank" rel="noopener">What it includes</a>
+      </footer>
+    </article>`;
+  }).join('');
+
+  return `<section class="ovsec" data-sec="start">
+    <h3>Start here</h3>
+    <p class="ovnote">The ${Math.min(3, ids.length)} the scan ranked highest. Suggested, not selected:
+       nothing reaches the customer until you add it to the quote.</p>
+    <div class="opps">${cards}</div>
+  </section>`;
+}
+
+/* What they already have. A guide needs this before recommending anything. */
+function techProfileHtml(d){
+  const inf = d.infra || {}, tls = d.tls || {}, st = d.stack || {}, dom = d.domain || {},
+        br = d.brand || {}, pl = d.platform || {};
+  const rows = [];
+  const add = (k, v, note) => rows.push({ k, v: v || null, note: note || '' });
+
+  add('Website platform', (pl.detected && pl.detected.join(', ')) || pl.primary);
+  add('Hosting', inf.hostingProvider || inf.networkOwner);
+  add('Domain registrar', dom.registrar || inf.registrar);
+  add('DNS', inf.dnsProvider || (inf.nameservers || []).slice(0,1).join(''));
+  add('Email', inf.emailProvider || (inf.hasEmail ? 'Mail server present, provider unknown' : null));
+  add('SSL certificate', tls.checked
+    ? (tls.valid
+        ? `Valid${tls.daysRemaining != null ? `, ${tls.daysRemaining} days left` : ''}${
+            tls.issuerOrg ? ` (${tls.issuerOrg})` : ''}`
+        : `Problem: ${tls.problem || 'not valid'}`)
+    : null);
+  add('CDN or proxy', inf.cdn);
+  add('Security tools', (st.security || []).join(', '));
+  add('Analytics', (st.analytics || []).join(', '));
+  add('Marketing tools', (st.marketing || []).join(', '));
+  add('Online store', st.hasStore ? (st.ecommerce || []).join(', ') || 'Detected' : null);
+  add('Booking', st.booking ? ((st.bookingTools || []).join(', ') || 'Detected') : null);
+  add('Chat', (st.chat || []).join(', '));
+  add('Domain registered', dom.created ? `${fmtDate(dom.created)}${
+    dom.ageYears != null ? ` (${dom.ageYears} years old)` : ''}` : null);
+  add('Domain expires', dom.expires ? `${fmtDate(dom.expires)}${
+    dom.daysToExpiry != null ? ` (${dom.daysToExpiry} days)` : ''}` : null);
+  if (br.checked) add('Matching extensions',
+    `${br.owned.length} owned, ${br.taken.length} taken by someone else, ${br.available.length} available`);
+
+  return `<section class="ovsec" data-sec="tech">
+    <h3>What they already have</h3>
+    <p class="ovnote">Detected automatically. Blank means not detected, which is not the
+       same as not present, so ask before you assume.</p>
+    <div class="techgrid">${rows.map(r => `
+      <div class="techrow${r.v ? '' : ' none'}">
+        <span class="tk">${esc(r.k)}</span>
+        <span class="tv">${r.v ? esc(String(r.v)) : 'Not detected'}</span>
+      </div>`).join('')}</div>
+  </section>`;
+}
+
+/* Balance. A guide selling against a wall of red loses the room, and most
+   sites do several things right. Only verified strengths appear here. */
+function winsHtml(d, psi, places){
+  const w = [];
+  const s = d.score || {}, seo = d.seo || {}, ux = d.ux || {}, tls = d.tls || {},
+        bl = d.blog || {}, st = d.stack || {};
+
+  (s.breakdown || []).forEach(b => {
+    if (b.score / b.max >= 0.85) w.push([`${b.area} is strong`, `${b.score} out of ${b.max}`]);
+  });
+  if (tls.checked && tls.valid)
+    w.push(['Secure connection', `Valid certificate${tls.daysRemaining != null
+      ? `, ${tls.daysRemaining} days remaining` : ''}`]);
+  if (ux.mobileReady) w.push(['Works on phones', 'Mobile viewport is set correctly']);
+  if (seo.title && seo.description) w.push(['Page metadata is complete', 'Title and description are both set']);
+  if (seo.schemaBlocks > 0) w.push(['Structured data present', `${seo.schemaBlocks} block${
+    seo.schemaBlocks > 1 ? 's' : ''} search engines can read`]);
+  if (places && places.found){
+    if (places.rating >= 4.5) w.push(['Strong Google rating', `${places.rating} from ${
+      places.reviews || 'a number of'} reviews`]);
+    else if (places.rating) w.push(['Google listing is live', `Rated ${places.rating}`]);
+    else w.push(['Google listing is live', 'Found on Google Business Profile']);
+  }
+  const sc = (psi && psi.scores) || {};
+  if (sc.accessibility >= 85) w.push(['Good accessibility', `Lighthouse scores ${sc.accessibility}`]);
+  if (sc.performance >= 80) w.push(['Fast on mobile', `Lighthouse scores ${sc.performance}`]);
+  if (bl.postsLast90 > 0) w.push(['Blog is active', `${bl.postsLast90} post${
+    bl.postsLast90 > 1 ? 's' : ''} in the last 90 days`]);
+  if (ux.hasTelLink || ux.forms > 0) w.push(['Easy to make contact',
+    ux.forms > 0 ? 'A contact form is on the page' : 'The phone number is tappable']);
+  if (st.hasStore) w.push(['Already selling online', 'A store is live on the site']);
+
+  if (!w.length) return '';
+  return `<section class="ovsec" data-sec="wins">
+    <h3>What is working well</h3>
+    <div class="wins">${w.slice(0, 8).map(([t, n]) => `
+      <div class="win"><span class="win-t">${esc(t)}</span>
+        <span class="win-n">${esc(n)}</span></div>`).join('')}</div>
+  </section>`;
+}
+
+/* The four areas, with a route into the full audit rather than a copy of it. */
+function catSummaryHtml(d){
+  const s = d.score || {};
+  if (!(s.breakdown || []).length) return '';
+  const counts = {};
+  (s.findings || []).forEach(f => { counts[f.area] = (counts[f.area] || 0) + 1; });
+  const AREA_KEY = { 'Search visibility':'SEO', 'Visitor experience':'UX',
+                     'Site freshness':'Freshness', 'Blog activity':'Blog' };
+  return `<section class="ovsec" data-sec="cats">
+    <h3>The four areas</h3>
+    <div class="cats">${s.breakdown.map(b => {
+      const n = counts[AREA_KEY[b.area]] || 0;
+      const pct = Math.round((b.score / b.max) * 100);
+      const tone = pct >= 80 ? 'good' : pct >= 50 ? 'mid' : 'bad';
+      return `<button type="button" class="cat ${tone}" data-goaudit="1">
+        <span class="cat-a">${esc(b.area)}</span>
+        <span class="cat-s">${b.score}<i>/${b.max}</i></span>
+        <span class="cat-b"><i style="width:${pct}%"></i></span>
+        <span class="cat-n">${n ? `${n} finding${n > 1 ? 's' : ''}` : 'Nothing flagged'}</span>
+      </button>`;
+    }).join('')}</div>
+  </section>`;
+}
+
+/* The opportunities workspace. The grouping is presentation only: every
+   product still appears exactly where its own trigger put it, and the full
+   catalogue stays reachable whether or not anything matched. */
+const OPP_GROUPS = [
+  { key:'confirmed', label:'Confirmed issues',
+    note:'The scan saw this directly on the site.' },
+  { key:'growth', label:'Growth opportunities',
+    note:'Nothing is broken; there is room to do more.' },
+  { key:'discovery', label:'Worth asking about',
+    note:'The scan cannot confirm this on its own. Ask before you pitch it.' },
+  { key:'optional', label:'Optional extras',
+    note:'Reasonable to mention if the conversation goes that way.' }
+];
+
+/* Which bucket a suggestion is shown in. Detection that cannot prove its
+   case goes to discovery rather than being stated as fact. */
+const DISCOVERY_IDS = ['m365','brandtlds','security','backup','domainprot','phone',
+                       'payments','paylinks','pos','vps','nodejs','logo'];
+const GROWTH_IDS    = ['dms','seo','store','care','wpsupport','hosting','mwp'];
+
+function oppGroupOf(id, d){
+  if (DISCOVERY_IDS.includes(id)) return 'discovery';
+  if (GROWTH_IDS.includes(id))    return 'growth';
+  if (/^wds-|^wsm$|^ssl$|^domainrenew$/.test(id)) return 'confirmed';
+  return 'optional';
+}
+
+function oppCardHtml(p, why, picked, state, forGroup){
+  const t = TALK[p.id] || {};
+  const on = picked && picked.has && picked.has(p.id);
+  const st = state && state[p.id];
+  return `<article class="opp${st === 'dropped' ? ' dropped' : ''}${
+      st === 'discussed' ? ' discussed' : ''}" data-id="${esc(p.id)}"
+      data-search="${esc((p.name + ' ' + p.cat + ' ' + (why || '')).toLowerCase())}">
+    <header>
+      <div>
+        <h4>${esc(p.name)}</h4>
+        <span class="opp-cat">${esc(p.cat)}</span>
+        ${st === 'discussed' ? '<span class="opp-flag">Discussed</span>' : ''}
+        ${st === 'dropped' ? '<span class="opp-flag off">Not relevant</span>' : ''}
+      </div>
+      <button type="button" class="opp-add${on ? ' on' : ''}" data-add="${esc(p.id)}">
+        ${on ? 'On the quote' : 'Add to quote'}</button>
+    </header>
+
+    ${why ? `<div class="opp-ev"><span class="opp-k">What triggered this</span>
+      <p>${esc(why)}</p></div>` : `<div class="opp-ev none">
+      <span class="opp-k">Not triggered by the scan</span>
+      <p>Nothing on the site pointed to this. Add it only if the conversation does.</p></div>`}
+
+    ${forGroup === 'discovery' ? `<p class="opp-limit">The scan cannot confirm this on its
+      own. Treat it as a question, not a finding.</p>` : ''}
+
+    ${t.say ? `<div class="opp-say"><span class="opp-k">Talking point</span><p>${esc(t.say)}</p></div>` : ''}
+    ${t.ask ? `<div class="opp-ask"><span class="opp-k">Ask them</span><p>${esc(t.ask)}</p></div>` : ''}
+
+    <details class="opp-more"><summary>Full service description</summary>
+      <p>${esc(p.blurb)}</p>
+      <a href="${esc(p.url)}" target="_blank" rel="noopener">Open the GoDaddy page</a>
+    </details>
+
+    <footer>
+      <button type="button" class="opp-ev-link" data-ev="${esc(p.id)}">View evidence</button>
+      <button type="button" class="opp-mark" data-talked="${esc(p.id)}">${
+        st === 'discussed' ? 'Discussed' : 'Mark discussed'}</button>
+      <button type="button" class="opp-mark" data-drop="${esc(p.id)}">${
+        st === 'dropped' ? 'Bring it back' : 'Not relevant'}</button>
+    </footer>
+  </article>`;
+}
+
+function oppsWorkspaceHtml(suggested, picked, dismissed, state){
+  const sug = suggested || {};
+  const buckets = { confirmed:[], growth:[], discovery:[], optional:[] };
+  Object.keys(sug).forEach(id => {
+    const p = PRODUCTS.find(x => x.id === id);
+    if (p) buckets[oppGroupOf(id)].push([p, sug[id]]);
+  });
+
+  const groups = OPP_GROUPS.map(g => {
+    const list = buckets[g.key];
+    if (!list.length) return '';
+    return `<section class="oppgroup">
+      <h3>${esc(g.label)}<span class="oppn">${list.length}</span></h3>
+      <p class="ovnote">${esc(g.note)}</p>
+      <div class="opps">${list.map(([p, why]) =>
+        oppCardHtml(p, why, picked, state, g.key)).join('')}</div>
+    </section>`;
+  }).join('');
+
+  const rest = PRODUCTS.filter(p => !sug[p.id]);
+  const nSug = Object.keys(sug).length;
+
+  return `<div class="oppshead">
+      <div>
+        <h2>Sales opportunities</h2>
+        <p>${nSug ? `${nSug} matched by the scan.` : 'Nothing matched automatically on this scan.'}
+           Suggested is not selected: a product only reaches the customer once you add it.</p>
+      </div>
+      <input type="search" id="oppSearch" placeholder="Search opportunities and products&hellip;">
+    </div>
+    ${groups || ''}
+    <section class="oppgroup">
+      <h3>The rest of the catalogue<span class="oppn">${rest.length}</span></h3>
+      <p class="ovnote">Not triggered by this scan. Everything we sell stays available.</p>
+      <div class="opps">${rest.map(p =>
+        oppCardHtml(p, null, picked, state, 'optional')).join('')}</div>
+    </section>`;
 }
 
 /* ── Deeper SEO detail ────────────────────────────────────────────────── */

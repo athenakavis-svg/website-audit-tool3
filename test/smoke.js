@@ -217,6 +217,10 @@ const check = (name, ok, extra) => {
       } else check('Remove takes the line off the quote', false, 'no product line');
     }
 
+    { // the Remove check above took the line off, and nothing is auto-selected now
+      const row = d.querySelector('#pCat .prow[data-id="m365"]:not(.on)');
+      if (row) row.dispatchEvent(new w.MouseEvent('click', { bubbles:true }));
+    }
     check('every quote line has a plan/tier box',
       [...d.querySelectorAll('.pline')].every(l => l.querySelector('.pl-tier')),
       d.querySelectorAll('.pline').length + ' lines');
@@ -237,8 +241,42 @@ const check = (name, ok, extra) => {
 
     check('guide bar has the menu', !!d.querySelector('.topnav .tn-g'));
     check('guide bar offers Save and create link', !!d.getElementById('tnSave'));
-    check('the pitch panel is in the menu',
-      [...d.querySelectorAll('.topnav .tn-m a')].some(a => a.dataset.target === 'pitch'));
+    // the shell: four workspaces, one visible, state kept across switches
+    check('four workspaces exist', !!(d.getElementById('ws-overview') &&
+      d.getElementById('ws-opps') && d.getElementById('report') && d.getElementById('ws-send')));
+    check('workspace nav has four entries', d.querySelectorAll('#wsnav button').length === 4,
+      [...d.querySelectorAll('#wsnav button')].map(b => b.textContent.trim().split('\n')[0]).join(' | '));
+    check('overview is the landing workspace', !d.getElementById('ws-overview').hidden);
+    check('the pitch panel lives in Quote and send',
+      !!d.querySelector('#ws-send .pitch'));
+    check('the audit workspace holds the technical detail',
+      !!d.querySelector('#report [data-sec="detail"]'));
+
+    { // Start Here, built only from what the scan produced
+      check('overview shows the glance tiles', !!d.querySelector('#ws-overview .stats .stat'));
+      check('overview shows Start here cards', !!d.querySelector('#ws-overview .opp'));
+      check('each card carries a talking point and a question',
+        !!d.querySelector('#ws-overview .opp .opp-say') &&
+        !!d.querySelector('#ws-overview .opp .opp-ask'));
+      check('technology profile is on the overview', !!d.querySelector('#ws-overview .techgrid'));
+    }
+
+    { // switching must not reset anything
+      const before = d.querySelectorAll('#ws-send .pline').length;
+      const nav = [...d.querySelectorAll('#wsnav button')];
+      nav.find(b => b.dataset.ws === 'opps').dispatchEvent(new w.MouseEvent('click', { bubbles:true }));
+      check('switching shows the opportunities workspace', !d.getElementById('ws-opps').hidden);
+      check('opportunities are grouped', d.querySelectorAll('#ws-opps .oppgroup').length >= 2,
+        d.querySelectorAll('#ws-opps .oppgroup').length + ' groups');
+      check('the whole catalogue is still reachable',
+        d.querySelectorAll('#ws-opps .opp').length >= 24,
+        d.querySelectorAll('#ws-opps .opp').length + ' cards');
+      nav.find(b => b.dataset.ws === 'send').dispatchEvent(new w.MouseEvent('click', { bubbles:true }));
+      check('the quote survived the switch',
+        d.querySelectorAll('#ws-send .pline').length === before,
+        before + ' lines before, ' + d.querySelectorAll('#ws-send .pline').length + ' after');
+      nav.find(b => b.dataset.ws === 'overview').dispatchEvent(new w.MouseEvent('click', { bubbles:true }));
+    }
     check('no prepared-by card on the guide view', !d.querySelector('.byline'));
 
     check('ticking a product does not throw', errors.length === 0, errors.join('; ')); }

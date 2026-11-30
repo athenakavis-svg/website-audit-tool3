@@ -1264,3 +1264,193 @@ details.fold{border-bottom:1px solid var(--hair)}
 }
 /* the sidebar is replaced by the bar on both pages */
 .secnav,.sn-share{display:none !important}
+
+/* ══════════════════════════════════════════════════════════════════════
+   APPLICATION SHELL
+   Desktop-first workspace. Pre-scan the bar is a start screen; once a
+   scan exists it collapses to a compact toolbar and the workspaces run.
+   ══════════════════════════════════════════════════════════════════════ */
+:root{
+  --app-bg:#F5F7F8; --app-surface:#FFFFFF; --app-ink:#182321; --app-ink2:#667470;
+  --app-accent:#007F78; --app-dark:#152E2B; --app-line:#E2E8E6;
+  --app-ok:#16805D; --app-warn:#B7791F; --app-bad:#C43D3D;
+  --app-max:1440px;
+}
+body.has-scan{background:var(--app-bg)}
+
+.appbar{position:sticky;top:0;z-index:60;background:var(--app-surface);
+  border-bottom:1px solid var(--app-line)}
+.ab-row{max-width:var(--app-max);margin:0 auto;padding:10px clamp(16px,2.5vw,28px);
+  display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.ab-brand{display:flex;flex-direction:column;gap:1px;flex:none}
+.ab-mark{font-size:1.02rem;font-weight:800;letter-spacing:-.03em;color:var(--app-ink)}
+.ab-mark b{color:var(--app-accent);font-weight:800}
+.ab-indep{font-size:.66rem;color:var(--app-ink2);letter-spacing:.04em}
+
+.ab-scan{display:flex;gap:8px;align-items:center;flex:1 1 380px;min-width:260px;margin:0}
+.ab-scan .field{flex:1;min-width:0;display:flex;align-items:center;gap:0;
+  border:1px solid var(--app-line);border-radius:9px;background:var(--app-bg);overflow:hidden}
+.ab-scan .field:focus-within{border-color:var(--app-accent);box-shadow:0 0 0 3px rgba(0,127,120,.14)}
+.ab-scan .scheme{font-size:.82rem;color:var(--app-ink2);padding:0 2px 0 12px;flex:none}
+.ab-scan input{flex:1;min-width:0;border:0;background:0;padding:10px 12px 10px 2px;
+  font:inherit;font-size:.92rem;color:var(--app-ink)}
+.ab-scan input:focus{outline:none}
+.ab-scan .go{flex:none;font:inherit;font-size:.88rem;font-weight:700;border:0;border-radius:9px;
+  padding:10px 18px;background:var(--app-dark);color:#fff;cursor:pointer}
+.ab-scan .go:hover{background:var(--app-accent)}
+.ab-scan .go:disabled{opacity:.55;cursor:default}
+
+.ab-cur{display:flex;flex-direction:column;gap:1px;flex:none;padding-left:4px;
+  border-left:1px solid var(--app-line);padding:2px 0 2px 16px}
+.ab-dom{font-size:.9rem;font-weight:700;color:var(--app-ink)}
+.ab-stat{font-size:.72rem;color:var(--app-ink2)}
+
+.ab-acts{display:flex;align-items:center;gap:8px;margin-left:auto;flex:none}
+.ab-new,.ab-quote,.ab-me{font:inherit;cursor:pointer;border-radius:9px;border:1px solid var(--app-line);
+  background:var(--app-surface);color:var(--app-ink);padding:9px 14px;font-size:.85rem;font-weight:600}
+.ab-new:hover,.ab-quote:hover{border-color:var(--app-accent);color:var(--app-accent)}
+.ab-quote{display:flex;align-items:center;gap:8px}
+.ab-quote.has{background:var(--app-dark);border-color:var(--app-dark);color:#fff}
+.ab-quote.has:hover{background:var(--app-accent);border-color:var(--app-accent);color:#fff}
+.ab-count{display:inline-grid;place-items:center;min-width:21px;height:21px;padding:0 6px;
+  border-radius:99px;background:var(--app-accent);color:#fff;font-size:.74rem;font-weight:800}
+.ab-quote.has .ab-count{background:#fff;color:var(--app-dark)}
+.ab-qlabel{font-weight:700}
+.ab-me{width:36px;height:36px;padding:0;border-radius:50%;font-size:.76rem;font-weight:800;
+  display:grid;place-items:center;background:var(--app-dark);color:#fff;border-color:var(--app-dark)}
+
+/* the start screen, before anything has been scanned */
+.ab-start{max-width:720px;margin:0 auto;padding:40px 24px 48px;text-align:center}
+.ab-start h1{font-size:clamp(1.6rem,3.4vw,2.3rem);font-weight:800;letter-spacing:-.03em;
+  color:var(--app-ink);line-height:1.15}
+.ab-start p{font-size:1rem;color:var(--app-ink2);margin-top:12px;line-height:1.6}
+body.has-scan .ab-start{display:none}
+body.has-scan .appbar{box-shadow:0 1px 0 rgba(24,35,33,.04)}
+
+/* workspace nav */
+.wsnav{position:sticky;top:var(--ab-h,57px);z-index:55;background:var(--app-surface);
+  border-bottom:1px solid var(--app-line)}
+.wsnav[hidden]{display:none}
+.wsnav{display:flex;gap:2px;padding:0 clamp(16px,2.5vw,28px);max-width:var(--app-max);margin:0 auto}
+.wsnav button{font:inherit;font-size:.9rem;font-weight:600;background:0;border:0;cursor:pointer;
+  color:var(--app-ink2);padding:13px 16px;border-bottom:2px solid transparent;
+  display:flex;align-items:center;gap:8px}
+.wsnav button:hover{color:var(--app-ink)}
+.wsnav button.sel{color:var(--app-ink);border-bottom-color:var(--app-accent);font-weight:700}
+.wsn-n:empty{display:none}
+.wsn-n{font-size:.7rem;font-weight:800;background:var(--app-bg);color:var(--app-ink2);
+  border-radius:99px;padding:2px 7px}
+.wsnav button.sel .wsn-n{background:var(--app-accent);color:#fff}
+
+.appmain{max-width:var(--app-max);margin:0 auto;padding:0 clamp(16px,2.5vw,28px) 70px}
+.ws[hidden]{display:none}
+#ws-overview,#ws-opps,#ws-send{padding-top:24px}
+
+/* overview */
+.ovsec{margin-bottom:30px}
+.ovsec h3{font-size:1.08rem;font-weight:800;letter-spacing:-.02em;color:var(--app-ink);margin-bottom:4px}
+.ovnote{font-size:.87rem;color:var(--app-ink2);line-height:1.55;margin-bottom:14px;max-width:72ch}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:12px;margin-top:12px}
+.stat{background:var(--app-surface);border:1px solid var(--app-line);border-radius:12px;padding:15px 16px}
+.stat-v{font-size:1.65rem;font-weight:800;letter-spacing:-.03em;color:var(--app-ink);line-height:1.1}
+.stat-l{font-size:.8rem;font-weight:600;color:var(--app-ink);margin-top:5px;line-height:1.35}
+.stat-n{font-size:.74rem;color:var(--app-ink2);margin-top:3px;line-height:1.4}
+.stat.good .stat-v{color:var(--app-ok)} .stat.mid .stat-v{color:var(--app-warn)}
+.stat.bad .stat-v{color:var(--app-bad)}
+
+/* opportunity cards, used on both Overview and Sales opportunities */
+.opps{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px}
+.opp{background:var(--app-surface);border:1px solid var(--app-line);border-radius:12px;
+  padding:16px 17px;display:flex;flex-direction:column;gap:11px}
+.opp[hidden]{display:none}
+.opp.dropped{opacity:.6}
+.opp.discussed{border-color:var(--app-accent)}
+.opp > header{display:flex;align-items:flex-start;gap:12px}
+.opp h4{font-size:1rem;font-weight:800;letter-spacing:-.02em;color:var(--app-ink);line-height:1.3}
+.opp-cat{font-size:.7rem;color:var(--app-ink2);letter-spacing:.05em;text-transform:uppercase}
+.opp-flag{font-size:.66rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;
+  background:rgba(0,127,120,.12);color:var(--app-accent);border-radius:99px;padding:3px 9px;margin-left:8px}
+.opp-flag.off{background:var(--app-bg);color:var(--app-ink2)}
+.opp-add{margin-left:auto;flex:none;font:inherit;font-size:.8rem;font-weight:700;cursor:pointer;
+  border:1px solid var(--app-dark);background:var(--app-dark);color:#fff;border-radius:99px;padding:7px 15px}
+.opp-add:hover{background:var(--app-accent);border-color:var(--app-accent)}
+.opp-add.on{background:rgba(0,127,120,.1);color:var(--app-accent);border-color:var(--app-accent)}
+.opp-k{display:block;font-size:.66rem;font-weight:800;letter-spacing:.07em;text-transform:uppercase;
+  color:var(--app-ink2);margin-bottom:3px}
+.opp-ev p,.opp-say p,.opp-ask p{font-size:.88rem;line-height:1.55;color:var(--app-ink)}
+.opp-ev p{color:var(--app-bad)}
+.opp-ev.none p{color:var(--app-ink2)}
+.opp-ask p{font-style:italic;color:var(--app-ink2)}
+.opp-limit{font-size:.78rem;color:var(--app-warn);background:rgba(183,121,31,.08);
+  border-radius:8px;padding:8px 10px;line-height:1.5}
+.opp-more summary{font-size:.8rem;font-weight:700;color:var(--app-ink2);cursor:pointer;list-style:none}
+.opp-more summary::-webkit-details-marker{display:none}
+.opp-more summary::after{content:' ›';display:inline-block;transform:rotate(90deg)}
+.opp-more[open] summary::after{transform:rotate(-90deg)}
+.opp-more p{font-size:.85rem;line-height:1.6;color:var(--app-ink2);margin-top:8px}
+.opp-more a{font-size:.82rem;color:var(--app-accent);display:inline-block;margin-top:7px}
+.opp > footer{display:flex;gap:7px;flex-wrap:wrap;margin-top:auto;padding-top:11px;
+  border-top:1px solid var(--app-line)}
+.opp > footer a{font-size:.78rem;color:var(--app-ink2);text-decoration:none;padding:6px 10px}
+.opp-ev-link,.opp-mark{font:inherit;font-size:.78rem;font-weight:600;cursor:pointer;
+  background:0;border:1px solid var(--app-line);border-radius:7px;padding:6px 10px;color:var(--app-ink2)}
+.opp-ev-link:hover,.opp-mark:hover{border-color:var(--app-accent);color:var(--app-accent)}
+
+.oppshead{display:flex;align-items:flex-end;gap:20px;flex-wrap:wrap;margin-bottom:22px}
+.oppshead h2{font-size:1.4rem;font-weight:800;letter-spacing:-.03em;color:var(--app-ink)}
+.oppshead p{font-size:.88rem;color:var(--app-ink2);margin-top:5px;max-width:72ch;line-height:1.55}
+#oppSearch{margin-left:auto;min-width:260px;flex:1 1 260px;max-width:380px;font:inherit;
+  font-size:.9rem;padding:10px 13px;border:1px solid var(--app-line);border-radius:9px;
+  background:var(--app-surface);color:var(--app-ink)}
+#oppSearch:focus{outline:none;border-color:var(--app-accent);box-shadow:0 0 0 3px rgba(0,127,120,.14)}
+.oppgroup{margin-bottom:34px}
+.oppgroup h3{font-size:1.05rem;font-weight:800;color:var(--app-ink);display:flex;align-items:center;gap:9px}
+.oppn{font-size:.72rem;font-weight:800;background:var(--app-bg);color:var(--app-ink2);
+  border:1px solid var(--app-line);border-radius:99px;padding:2px 9px}
+
+/* what they already have */
+.techgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:1px;
+  background:var(--app-line);border:1px solid var(--app-line);border-radius:12px;overflow:hidden}
+.techrow{background:var(--app-surface);padding:11px 14px;display:flex;flex-direction:column;gap:2px}
+.tk{font-size:.72rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--app-ink2)}
+.tv{font-size:.9rem;font-weight:600;color:var(--app-ink);word-break:break-word}
+.techrow.none .tv{color:var(--app-ink2);font-weight:400;font-style:italic}
+
+/* what is working well */
+.wins{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+.win{background:var(--app-surface);border:1px solid var(--app-line);border-left:3px solid var(--app-ok);
+  border-radius:10px;padding:12px 14px}
+.win-t{display:block;font-size:.88rem;font-weight:700;color:var(--app-ink)}
+.win-n{display:block;font-size:.78rem;color:var(--app-ink2);margin-top:3px;line-height:1.45}
+
+/* the four areas */
+.cats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.cat{text-align:left;font:inherit;cursor:pointer;background:var(--app-surface);
+  border:1px solid var(--app-line);border-radius:12px;padding:14px 15px;display:flex;
+  flex-direction:column;gap:7px}
+.cat:hover{border-color:var(--app-accent)}
+.cat-a{font-size:.84rem;font-weight:700;color:var(--app-ink)}
+.cat-s{font-size:1.4rem;font-weight:800;letter-spacing:-.03em;color:var(--app-ink)}
+.cat-s i{font-size:.82rem;font-weight:600;color:var(--app-ink2);font-style:normal}
+.cat-b{display:block;height:6px;border-radius:99px;background:var(--app-line);overflow:hidden}
+.cat-b i{display:block;height:100%;border-radius:99px;background:var(--app-ok)}
+.cat.mid .cat-b i{background:var(--app-warn)} .cat.bad .cat-b i{background:var(--app-bad)}
+.cat.mid .cat-s{color:var(--app-warn)} .cat.bad .cat-s{color:var(--app-bad)}
+.cat-n{font-size:.76rem;color:var(--app-ink2)}
+
+@media (max-width:900px){
+  .ab-scan{order:3;flex-basis:100%}
+  .ab-acts{margin-left:auto}
+  .ab-cur{border-left:0;padding-left:0}
+}
+
+/* print: workspaces are hidden by the attribute, but the PDF needs them all */
+@media print{
+  .appbar,.wsnav,.qdrawer,.ab-start,.oppshead,#ws-opps{display:none !important}
+  .ws[hidden]{display:block !important}
+  .appmain{padding:0;max-width:none}
+}
+/* the page footer rule was leaking into card footers */
+.opp > footer,.pitch > footer{background:transparent;color:inherit;padding:11px 0 0;margin:0}
+.opp > footer{border-top:1px solid var(--app-line)}
+.pitch > footer{background:var(--ink);color:#aeb6ba;padding:13px 20px 15px}
