@@ -25,13 +25,25 @@ Link repository. Build settings come from netlify.toml.
 
 ## Your PageSpeed key
 
-In `public/app.js`, set `PSI_KEY` near the top. In Google Cloud Console set BOTH
-restrictions on that key:
-  - API restrictions: PageSpeed Insights API only
-  - Application restrictions: Websites > https://YOUR-SITE.netlify.app/*
+It lives in `public/config.js`, on its own, so that updating any other file
+cannot wipe it out:
 
-The key is visible in page source. The website restriction is what makes that
-safe, since the key then only works when called from your own domain.
+    window.PSI_KEY = 'AIza...';
+
+In Google Cloud Console that key needs BOTH restrictions set:
+  - API restrictions: PageSpeed Insights API only
+  - Application restrictions: Websites, listing https://webauditnow.com/*
+    and https://www.webauditnow.com/*
+
+The key is visible in page source. That is expected for a browser API key and is
+safe only while the website restriction above is set, since the key then works
+only when called from your own domain.
+
+`extension/config.js` is a separate copy for the Chrome extension. Paste the same
+key there once; it is not deployed with the site.
+
+Do not create a Netlify environment variable holding this key. The secrets
+scanner compares env var values against published files and will fail the build.
 
 ## Saved reports
 

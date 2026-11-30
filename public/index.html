@@ -16,6 +16,15 @@
 </head>
 <body>
 
+<form name="tool-feedback" data-netlify="true" netlify-honeypot="company" hidden>
+  <input type="text" name="company">
+  <select name="kind"><option>Idea</option><option>Bug</option><option>Wording</option><option>Product catalog</option></select>
+  <textarea name="message"></textarea>
+  <input type="text" name="from_name"><input type="email" name="from_email">
+  <input type="text" name="from_title"><input type="text" name="context"><input type="text" name="build">
+</form>
+
+
 <header class="mast">
   <div class="wrap">
     <!-- BRANDING: text wordmark only. Do not add the GoDaddy logo without written brand approval. -->
@@ -121,6 +130,40 @@
   </div>
 </footer>
 
+<button type="button" class="fbtn" id="fbOpen" title="Suggest an improvement">
+  <span class="fbdot"></span>Suggest an improvement
+</button>
+
+<div class="fbwrap" id="fbWrap" hidden>
+  <div class="fbcard" role="dialog" aria-modal="true" aria-labelledby="fbTitle">
+    <header>
+      <h3 id="fbTitle">Suggest an improvement</h3>
+      <button type="button" class="fbx" id="fbClose" aria-label="Close">&times;</button>
+    </header>
+    <div class="fbbody" id="fbBody">
+      <label for="fbKind">What is this?</label>
+      <select id="fbKind">
+        <option>Idea</option>
+        <option>Bug</option>
+        <option>Wording</option>
+        <option>Product catalog</option>
+      </select>
+
+      <label for="fbMsg">What would you change?</label>
+      <textarea id="fbMsg" rows="6" placeholder="The more specific the better. If it is a bug, what were you scanning and what did you expect to happen?"></textarea>
+
+      <p class="fbctx" id="fbCtx"></p>
+      <p class="fberr" id="fbErr"></p>
+
+      <div class="fbbtns">
+        <button type="button" id="fbSend">Send it</button>
+        <button type="button" class="ghost" id="fbCancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
 <script src="/config.js"></script>
 <script src="/app.js"></script>
 <script>
@@ -133,7 +176,7 @@ let lastPsi = null;
 let lastPlaces = null;
 let suggested = {};
 let picked = new Set();
-let quote = { prices:{}, terms:{}, intro:'', total:'' }; shareLink = ''; mailEdited = false; lastCrawl = null;
+let quote = { prices:{}, terms:{}, intro:'', total:'' };
 let exportMode = 'report';
 let mail = { scenario:'call', tone:'warm', length:'standard',
   opts:{ findings:true, pricing:true, lead:false } };
@@ -303,7 +346,10 @@ $('#form').addEventListener('submit', async e => {
   $('#error').classList.remove('on');
   $('#report').classList.remove('on');
   $('#status').classList.add('on');
-  lastAudit = null; lastPsi = null; lastPlaces = null; suggested = {}; picked = new Set(); quote = { prices:{}, terms:{}, intro:'', total:'' };
+  lastAudit = null; lastPsi = null; lastPlaces = null; lastCrawl = null;
+  suggested = {}; picked = new Set();
+  quote = { prices:{}, terms:{}, intro:'', total:'' };
+  shareLink = ''; mailEdited = false;
 
   const steps = ['Reading the page\u2026','Checking the sitemap\u2026','Looking for a blog feed\u2026','Checking the domain\u2026'];
   let i = 0;
@@ -595,9 +641,95 @@ function wireSave(){
   });
 }
 
-/* ── boot ── */
-author = loadAuthor();
-if (author && author.name) showTool(); else showGate();
+/* ── feedback to the developer ──────────────────────────────────────────
+   Posts to a Netlify form, so there is no mail API, no key and no server to
+   run. Turn on the email notification once in Netlify: Forms > tool-feedback
+   > Settings and usage > Form notifications > Email notification. */
+const BUILD = '2026-11-29';
+
+function fbContext(){
+  const bits = [];
+  if (lastAudit && lastAudit.finalUrl) bits.push('Scanning: ' + lastAudit.finalUrl);
+  else if ($('#url') && $('#url').value.trim()) bits.push('In the box: ' + $('#url').value.trim());
+  if (picked && picked.size) bits.push('Ticked: ' + [...picked].join(', '));
+  bits.push('Build ' + BUILD);
+  bits.push(navigator.userAgent);
+  return bits.join('\n');
+}
+
+function fbOpen(){
+  $('#fbErr').textContent = '';
+  $('#fbCtx').textContent = author && author.name
+    ? `Sent as ${author.name}${author.title ? ', ' + author.title : ''}. The site you are looking at and your browser go along with it, so bugs can be traced.`
+    : 'Your browser details and the site you are looking at go along with it, so bugs can be traced.';
+  $('#fbWrap').hidden = false;
+  $('#fbMsg').focus();
+}
+function fbClose(){ $('#fbWrap').hidden = true; }
+
+$('#fbOpen').addEventListener('click', fbOpen);
+$('#fbClose').addEventListener('click', fbClose);
+$('#fbCancel').addEventListener('click', fbClose);
+$('#fbWrap').addEventListener('click', e => { if (e.target === $('#fbWrap')) fbClose(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('#fbWrap').hidden) fbClose();
+});
+
+$('#fbSend').addEventListener('click', async () => {
+  const msg = $('#fbMsg').value.trim();
+  if (msg.length < 5){ $('#fbErr').textContent = 'Add a line or two so it is actionable.'; $('#fbMsg').focus(); return; }
+
+  const btn = $('#fbSend');
+  btn.disabled = true; btn.textContent = 'Sending\u2026';
+  $('#fbErr').textContent = '';
+
+  const data = new URLSearchParams({
+    'form-name': 'tool-feedback',
+    company: '',
+    kind: $('#fbKind').value,
+    message: msg,
+    from_name:  author && author.name  ? author.name  : '',
+    from_email: author && author.email ? author.email : '',
+    from_title: author && author.title ? author.title : '',
+    context: fbContext(),
+    build: BUILD
+  });
+
+  try {
+    const res = await fetch('/', {
+      method:'POST',
+      headers:{ 'Content-Type':'application/x-www-form-urlencoded' },
+      body: data.toString()
+    });
+    if (!res.ok) throw new Error('The form service returned ' + res.status + '.');
+    $('#fbBody').innerHTML =
+      '<div class="fbdone"><div class="tick2">&#10003;</div>' +
+      '<h4>Sent, thank you</h4>' +
+      '<p>It goes straight to the person who builds this. If it was a bug, the page you were on came with it.</p></div>' +
+      '<div class="fbbtns"><button type="button" id="fbDone">Close</button></div>';
+    $('#fbDone').addEventListener('click', () => location.reload());
+  } catch (err) {
+    $('#fbErr').textContent = (err.message || 'That did not send.') + ' Try again, or email it over.';
+    btn.disabled = false; btn.textContent = 'Send it';
+  }
+});
+
+/* ── boot ──
+   Wrapped because every element below starts hidden: if anything throws here the
+   page renders as a bare header and footer with no clue why. */
+try {
+  author = loadAuthor();
+  if (author && author.name) showTool(); else showGate();
+} catch (bootErr) {
+  const g = $('#gate');
+  if (g){
+    g.hidden = false;
+    g.innerHTML = '<h1>Something went wrong loading the tool</h1>' +
+      '<p class="sub">Reload the page. If it keeps happening, the detail below helps to fix it.</p>' +
+      '<p class="err" style="min-height:0">' + esc(bootErr && bootErr.message || String(bootErr)) + '</p>';
+  }
+  throw bootErr;
+}
 
 // The Chrome extension opens /?url=... so the scan starts without retyping.
 (function(){

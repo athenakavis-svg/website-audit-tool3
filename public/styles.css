@@ -866,3 +866,42 @@ details.fold{border-bottom:1px solid var(--hair)}
 .linkish{background:0;border:0;font:inherit;font-size:.87rem;color:var(--mint-ink);
   text-decoration:underline;cursor:pointer;padding:0}
 @media print{ .nositelink,#pform{display:none !important} }
+
+/* ── feedback to the developer (guide side only) ── */
+.fbtn{position:fixed;right:18px;bottom:18px;z-index:60;display:flex;align-items:center;gap:9px;
+  font:inherit;font-size:.84rem;font-weight:700;background:var(--ink);color:var(--mint);
+  border:0;border-radius:999px;padding:12px 19px;cursor:pointer;
+  box-shadow:0 4px 18px rgba(17,17,17,.22)}
+.fbtn:hover{background:var(--mint);color:var(--ink)}
+.fbdot{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.65}
+.fbwrap{position:fixed;inset:0;z-index:70;background:rgba(17,17,17,.42);
+  display:grid;place-items:center;padding:22px;
+  -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.fbwrap[hidden]{display:none}
+.fbcard{width:100%;max-width:520px;background:var(--surface);border-radius:14px;overflow:hidden;
+  box-shadow:0 20px 60px rgba(17,17,17,.3)}
+.fbcard > header{background:var(--ink);color:#fff;padding:15px 20px;
+  display:flex;align-items:center;justify-content:space-between;gap:12px}
+.fbcard > header h3{font-size:1.02rem;font-weight:700}
+.fbx{background:0;border:0;color:#aeb6ba;font-size:1.5rem;line-height:1;cursor:pointer;padding:0 2px}
+.fbx:hover{color:#fff}
+.fbbody{padding:16px 20px 20px}
+.fbbody label{display:block;font-size:.75rem;font-weight:700;color:var(--muted);
+  letter-spacing:.04em;padding:12px 0 5px}
+.fbbody label:first-child{padding-top:0}
+.fbbody select,.fbbody textarea{width:100%;padding:10px 12px;font:inherit;font-size:.9rem;
+  border:1px solid var(--rule);border-radius:8px;background:var(--paper);color:var(--ink);resize:vertical}
+.fbbody select:focus,.fbbody textarea:focus{outline:none;border-color:var(--mint-deep);background:#fff}
+.fbctx{font-size:.78rem;color:var(--muted);margin-top:11px;line-height:1.5}
+.fberr{font-size:.83rem;color:var(--crit);margin-top:8px;min-height:1em}
+.fbbtns{display:flex;gap:9px;margin-top:14px}
+.fbbtns button{flex:1;font:inherit;font-size:.88rem;font-weight:700;padding:11px;cursor:pointer;
+  border:0;border-radius:8px;background:var(--ink);color:var(--mint)}
+.fbbtns button.ghost{background:#fff;color:var(--ink);border:1.5px solid var(--rule)}
+.fbdone{text-align:center;padding:14px 0 6px}
+.fbdone .tick2{width:44px;height:44px;border-radius:50%;background:rgba(20,113,74,.12);
+  color:var(--good);display:grid;place-items:center;margin:0 auto 12px;font-size:1.4rem;font-weight:800}
+.fbdone h4{font-size:1.02rem;font-weight:700}
+.fbdone p{font-size:.88rem;color:var(--ink-3);margin-top:6px;line-height:1.55}
+@media print{ .fbtn,.fbwrap{display:none !important} }
+@media(max-width:620px){ .fbtn{right:12px;bottom:12px;font-size:.8rem;padding:11px 15px} }
