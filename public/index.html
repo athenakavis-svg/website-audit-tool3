@@ -1186,12 +1186,31 @@ try {
   throw bootErr;
 }
 
-// The Chrome extension opens /?url=... so the scan starts without retyping.
+/* The Chrome extension opens /?url=...&from=ext. Only the public website
+   target crosses over: no audit payload, no profile, no report id. The scan
+   therefore runs here, and the banner says so rather than implying the
+   extension's result was carried across. */
 (function(){
-  const pre = new URLSearchParams(location.search).get('url');
+  const q = new URLSearchParams(location.search);
+  const pre = q.get('url');
   if (!pre) return;
-  try { $('#url').value = new URL(pre).hostname + new URL(pre).pathname.replace(/\/$/,''); }
-  catch { $('#url').value = pre; }
+
+  let host = pre;
+  try { const u = new URL(/^https?:/i.test(pre) ? pre : 'https://' + pre);
+        host = u.hostname + u.pathname.replace(/\/$/, ''); }
+  catch { /* fall back to what was passed */ }
+  $('#url').value = host;
+
+  if (q.get('from') === 'ext'){
+    const note = document.createElement('div');
+    note.className = 'fromext';
+    note.innerHTML = '<b>Opened from the extension.</b> ' +
+      esc(host) + ' is loaded here, and the full audit runs now. ' +
+      'The extension\u2019s quick look is not carried across, so this is a fresh, complete scan.';
+    const bar = document.querySelector('.appbar');
+    if (bar) bar.appendChild(note);
+  }
+
   if (author && author.name) $('#form').requestSubmit();
 })();
 </script>

@@ -1651,3 +1651,9 @@ body.crpage .crnav a{flex:0 0 auto}
 .ab-link .tn-copy{background:var(--app-dark)}
 .ab-link .tn-open{border-color:var(--app-line) !important;color:var(--app-ink2)}
 @media (max-width:1100px){ .ab-link .tn-lnk{max-width:120px} }
+/* the banner shown when the extension hands a site over */
+.fromext{max-width:var(--app-max);margin:0 auto;padding:10px clamp(16px,2.5vw,28px) 12px;
+  font-size:.84rem;color:var(--app-ink2);line-height:1.5;
+  border-top:1px solid var(--app-line)}
+.fromext b{color:var(--app-accent)}
+@media print{ .fromext{display:none !important} }

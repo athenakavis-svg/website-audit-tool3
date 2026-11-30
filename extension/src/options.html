@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>WebAuditNow settings</title>
+<link rel="stylesheet" href="options.css">
+</head>
+<body>
+<main>
+  <h1>WebAuditNow <span>Sales Companion</span></h1>
+  <p class="lede">Settings are stored in this browser only. Your representative profile
+     lives in the WebAuditNow application, not here.</p>
+
+  <section>
+    <h2>Scanning</h2>
+    <label class="opt"><input type="checkbox" id="scanOnOpen">
+      <span><b>Audit automatically when I open the extension</b>
+      Off means nothing is sent until you press scan.</span></label>
+    <label class="opt"><input type="checkbox" id="useCache">
+      <span><b>Reuse recent results</b>
+      Avoids auditing the same site repeatedly during one call.</span></label>
+    <label class="fld"><span>Keep results for</span>
+      <select id="ttlMinutes">
+        <option value="15">15 minutes</option>
+        <option value="60">1 hour</option>
+        <option value="240">4 hours</option>
+        <option value="1440">24 hours</option>
+      </select></label>
+  </section>
+
+  <section>
+    <h2>Appearance</h2>
+    <label class="fld"><span>Open on</span>
+      <select id="defaultTab">
+        <option value="overview">Overview</option>
+        <option value="tech">Technologies</option>
+        <option value="opps">Opportunities</option>
+      </select></label>
+    <label class="opt"><input type="checkbox" id="showBadge">
+      <span><b>Show a count on the toolbar icon</b>
+      Counts only findings the scan marked critical, for the current tab.</span></label>
+  </section>
+
+  <section>
+    <h2>Stored data</h2>
+    <p class="note" id="cacheNote">Checking&hellip;</p>
+    <button type="button" id="clear">Clear cached results</button>
+  </section>
+
+  <section>
+    <h2>Privacy</h2>
+    <p class="note">The extension reads the address of the tab you are looking at, and only
+      when you open it. It does not read page contents, form fields, cookies or history, and
+      it never sends anything to anyone but WebAuditNow. Private and internal addresses are
+      refused before any request is made.</p>
+    <p class="note">No API keys are included in this extension. Every privileged call stays
+      on the server.</p>
+  </section>
+
+  <footer>
+    <a href="https://webauditnow.com/" target="_blank" rel="noopener">Open WebAuditNow</a>
+    <span id="ver"></span>
+    <span class="indep">Independent project. Not affiliated with GoDaddy.</span>
+  </footer>
+</main>
+<script src="options.js"></script>
+</body>
+</html>

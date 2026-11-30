@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>WebAuditNow</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+
+<header class="hd">
+  <div class="hd-top">
+    <span class="hd-mark">Web<b>Audit</b>Now</span>
+    <span class="hd-sub">Sales Companion</span>
+    <button type="button" id="settings" class="hd-ico" title="Settings" aria-label="Settings">
+      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor"
+        d="M8 5.5A2.5 2.5 0 1 0 8 10.5 2.5 2.5 0 0 0 8 5.5Zm0 4A1.5 1.5 0 1 1 8 6.5a1.5 1.5 0 0 1 0 3Z"/>
+        <path fill="currentColor" d="M13.3 8a5.3 5.3 0 0 0-.07-.8l1.1-.84-1.1-1.9-1.3.5a5.3 5.3 0 0 0-1.38-.8L10.4 2.7H8.2l-.16 1.46a5.3 5.3 0 0 0-1.39.8l-1.3-.5-1.1 1.9 1.1.84a5.3 5.3 0 0 0 0 1.6l-1.1.84 1.1 1.9 1.3-.5c.42.34.89.61 1.39.8l.16 1.46h2.2l.16-1.46c.5-.19.96-.46 1.38-.8l1.3.5 1.1-1.9-1.1-.84c.05-.26.07-.53.07-.8Z" opacity=".55"/></svg>
+    </button>
+  </div>
+
+  <div class="hd-site">
+    <span class="hd-fav" id="fav" aria-hidden="true"></span>
+    <div class="hd-who">
+      <span class="hd-dom" id="dom">No site open</span>
+      <span class="hd-stat" id="stat">Ready to scan</span>
+    </div>
+    <button type="button" id="rescan" class="hd-ico" title="Rescan" aria-label="Rescan">
+      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor"
+        d="M8 3V1L5 3.5 8 6V4a3.5 3.5 0 1 1-3.4 4.4l-1.2.3A4.75 4.75 0 1 0 8 3Z"/></svg>
+    </button>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs" aria-label="Sections">
+  <button type="button" data-tab="overview" class="sel">Overview</button>
+  <button type="button" data-tab="tech">Technologies</button>
+  <button type="button" data-tab="opps">Opportunities<span class="tb-n" id="oppN"></span></button>
+</nav>
+
+<main class="body" id="body">
+  <div class="state" id="state">
+    <p class="state-t" id="stateT">Checking this tab&hellip;</p>
+    <p class="state-d" id="stateD"></p>
+    <button type="button" id="stateBtn" hidden></button>
+  </div>
+  <section id="pane-overview" class="pane" hidden></section>
+  <section id="pane-tech" class="pane" hidden></section>
+  <section id="pane-opps" class="pane" hidden></section>
+</main>
+
+<footer class="ft">
+  <button type="button" id="openFull" class="ft-go" disabled>Open Full Audit &amp; Quote</button>
+  <p class="ft-note" id="ftNote">Independent project. Not affiliated with GoDaddy.</p>
+</footer>
+
+<script src="lib/engine.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>
