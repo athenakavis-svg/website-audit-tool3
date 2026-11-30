@@ -1064,3 +1064,8 @@ details.fold{border-bottom:1px solid var(--hair)}
 .cta-book.off{background:var(--surface-2);color:var(--ink-3) !important}
 @media print{ .cta-book{background:none !important;color:#111 !important;
   border:1pt solid #111;border-radius:3pt;padding:5pt 10pt;font-size:9pt} }
+
+/* the panel footer had no padding of its own, so the hint sat on the edge */
+.pitch > footer{background:var(--ink);color:#aeb6ba;padding:14px 20px 16px;
+  font-size:.8rem;line-height:1.5;border-top:1px solid rgba(255,255,255,.1)}
+.pitch > footer #pitchHint{display:block;max-width:70ch}

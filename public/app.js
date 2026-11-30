@@ -58,6 +58,8 @@ function roleWord(author){
 }
 
 /* ── who ran the report ── */
+/* The top of the report carries no disclaimer: the standing one at the foot
+   states it is independent and not a GoDaddy product, and it is not optional. */
 function bylineHtml(author, savedAt){
   if (!author || !author.name) return '';
   const when = savedAt ? ` on ${new Date(savedAt).toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'})}` : '';
@@ -68,7 +70,7 @@ function bylineHtml(author, savedAt){
       ${author.email || author.phone ? `<div class="contact">${
         [author.email, author.phone].filter(Boolean).map(esc).join(' &middot; ')}</div>` : ''}
     </div>
-    <div class="indep">Independent personal project. Not a GoDaddy product or endorsement.</div>
+    ${author.booking || author.email ? `<div class="bycta">${bookCta(author, 'Book a call')}</div>` : ''}
   </div>`;
 }
 
@@ -599,9 +601,9 @@ const PRODUCTS = [
       return null;
     }},
 
-  { id:'wsm', name:'Websites + Marketing', cat:'Websites', unit:'site',
+  { id:'wsm', name:'Website Builder (Airo)', cat:'Websites', unit:'site',
     url:'https://www.godaddy.com/websites/website-builder',
-    blurb:'A guided website builder with booking, contact forms and marketing tools built in, so the site can be kept current without a developer.',
+    blurb:'The business builds its own site by describing it to Airo, which generates pages, copy and images. Includes SEO tools, analytics, forms, SSL and one-click publishing on GoDaddy hosting, with appointments, blogs and portfolios available. The self-serve alternative when a professional build is not wanted.',
     when:(d)=>{
       if (d.platform&&d.platform.confident&&/websites \+ marketing/i.test(d.platform.primary||'')) return null;
       if (!d.ux.forms&&!d.stack?.hasBooking) return 'No contact form and no booking tool';
@@ -620,7 +622,7 @@ const PRODUCTS = [
 
   { id:'dms', name:'Digital Marketing Services', cat:'Marketing', unit:'month',
     url:'https://www.godaddy.com/online-marketing/digital-marketing-services',
-    blurb:'A managed service covering social posting and paid campaigns, reputation management responding to reviews on Google, Facebook and Yelp, social profile cleanup and email marketing.',
+    blurb:'A team runs the marketing month to month. Every plan includes quarterly SEO scans with fixes applied, homepage refreshes and requested website updates to copy, images, navigation and hours. Premium adds paid social and search ad spend across Meta, Instagram and Google, eight social posts a month, reputation management on Meta, Yelp and Google, email campaigns, a brand guide and a professional photoshoot.',
     when:(d,psi,places)=>{
       if (places&&places.found===false) return 'No Google Business Profile found';
       if (places&&places.found&&(places.reviewCount||0)<25) return `Only ${places.reviewCount||0} Google reviews`;
@@ -631,7 +633,7 @@ const PRODUCTS = [
 
   { id:'seo', name:'SEO Services', cat:'Marketing', unit:'month',
     url:'https://www.godaddy.com/online-marketing/seo-services',
-    blurb:'An SEO team researches the right keywords for the business and its area, then works on the site and off it to improve where it appears in search, with regular reporting.',
+    blurb:'A do-it-for-you service. It opens with a call about the goals, then an audit and keyword research. On-site edits to titles, descriptions and alt tags come back for approval before anything changes. Off-site work covers directory listings, relevant link building and blog content, with rankings and traffic tracked in a dashboard. Works alongside Wix, Squarespace and Weebly as well as GoDaddy sites.',
     when:(d)=>{
       if (!d.freshness.sitemapFound) return 'No XML sitemap';
       if (!d.seo.title||!d.seo.description) return 'Missing title or meta description';
@@ -659,7 +661,7 @@ const PRODUCTS = [
 
   { id:'ssl', name:'SSL Certificate', cat:'Security', unit:'certificate',
     url:'https://www.godaddy.com/web-security/ssl-certificate',
-    blurb:'Encrypts the connection between the site and its visitors, and removes the "Not secure" warning browsers show without it.',
+    blurb:'Encrypts the connection and removes the browser warning. Domain Validation comes self-installed, automated, or fully managed by GoDaddy. Organization and Extended Validation additionally verify the business itself, which suits stores and anything handling sensitive customer data.',
     when:(d)=>{
       if (!d.ux.https) return 'Site not served over HTTPS';
       const t=d.tls||{};
@@ -670,7 +672,7 @@ const PRODUCTS = [
 
   { id:'security', name:'Website Security', cat:'Security', unit:'site',
     url:'https://www.godaddy.com/web-security/website-security',
-    blurb:'Monitors the site for malware, removes it if found, and puts a firewall in front of it to block attacks before they reach the site.',
+    blurb:'Daily malware scanning with alerts, a web application firewall and continuous monitoring for blocklisting, SEO spam and uptime. Standard covers one cleanup a year; Advanced adds five cleanups, daily backups and DDoS protection; Premium makes cleanups and backup storage unlimited.',
     when:(d)=>{
       const u=d.ux||{};
       if (!u.hsts&&!u.csp&&!u.frameOptions) return 'No security headers or firewall detected';
@@ -712,9 +714,9 @@ const PRODUCTS = [
       return null;
     }},
 
-  { id:'mwp', name:'Managed WordPress Hosting', cat:'Hosting', unit:'site',
+  { id:'mwp', name:'Managed Hosting for WordPress', cat:'Hosting', unit:'site',
     url:'https://www.godaddy.com/hosting/wordpress-hosting',
-    blurb:'WordPress hosting tuned for speed, with updates, backups and security handled for you.',
+    blurb:'WordPress preinstalled with automatic updates, daily backups kept 30 days with one-click restore, a CDN, caching, malware scanning and a firewall. Includes staging with one-click publish and a migration wizard for moving an existing site across.',
     when:(d,psi)=>{
       const isWp=/wordpress/i.test((d.platform&&d.platform.primary)||'');
       if (isWp&&psi&&psi.scores&&psi.scores.performance!==null&&psi.scores.performance<50)
@@ -726,7 +728,7 @@ const PRODUCTS = [
 
   { id:'hosting', name:'Web Hosting', cat:'Hosting', unit:'site',
     url:'https://www.godaddy.com/hosting/web-hosting',
-    blurb:'Fast, reliable hosting with support that can actually see the account when something goes wrong.',
+    blurb:'Shared hosting with cPanel and Node.js support, unmetered bandwidth, daily backups, NVMe storage and a 99.9% uptime guarantee. Economy covers one site, Deluxe ten, Ultimate twenty-five, with free domain, email and SSL for the first year.',
     when:(d)=>{
       if (d.ux.responseMs>2000) return `Server took ${(d.ux.responseMs/1000).toFixed(1)}s to respond`;
       return null;
@@ -737,17 +739,17 @@ const PRODUCTS = [
     blurb:'Hands-on help with WordPress itself: plugin conflicts, theme problems, updates and the fixes that need someone in the dashboard.',
     when:()=>null },
 
-  { id:'store', name:'Online Store', cat:'Commerce', unit:'store',
+  { id:'store', name:'Online Store (Airo)', cat:'Commerce', unit:'store',
     url:'https://www.godaddy.com/websites/online-store',
-    blurb:'Sell products, services or appointments directly from the site, with payments and inventory handled in one place.',
+    blurb:'Sells products or services online, set up from a description by Airo. GoDaddy Payments is built in, inventory syncs across sales channels including in-person point of sale, and shipping and sales tax are handled automatically. The Premium plan suits bookings and services; Ecommerce suits physical or digital goods.',
     when:(d)=>{
       if (d.stack&&!d.stack.hasStore&&!d.stack.hasBooking&&d.stack.hasChat) return 'Taking enquiries but nothing can be booked or bought online';
       return null;
     }},
 
-  { id:'payments', name:'GoDaddy Payments', cat:'Commerce', unit:'account',
+  { id:'payments', name:'Invoicing (GoDaddy Payments)', cat:'Commerce', unit:'account',
     url:'https://www.godaddy.com/payments',
-    blurb:'Take card payments online and in person at lower processing rates, with money in the account the next day.',
+    blurb:'Unlimited invoices sent by email or payment link, recurring invoices, saved customer cards and automatic reminders. Takes cards, ACH, Apple Pay and Google Pay, with next-business-day payouts and QuickBooks sync. The Plus plan lowers processing fees and puts the business logo and email on invoices.',
     when:(d)=>{
       const p=(d.stack&&d.stack.categories&&d.stack.categories['Payments & store'])||[];
       const other=p.find(x=>/stripe|paypal|square|toast|clover/i.test(x));
@@ -760,13 +762,55 @@ const PRODUCTS = [
     blurb:'A professionally designed logo and the files to use it everywhere, from the site to signage and social profiles.',
     when:()=>null },
 
-  { id:'phone', name:'Business Phone Number', cat:'Brand', unit:'number',
+  { id:'phone', name:'Business Phone Number (Conversations)', cat:'Brand', unit:'number',
     url:'https://www.godaddy.com/conversations/business-phone-number',
-    blurb:'A separate business number on the same phone, so personal and business calls stay apart.',
+    blurb:'A second number on the same phone, local or toll-free, so business calls and texts stay separate from personal. Calls, texts, email, Facebook, Instagram and WhatsApp land in one inbox, with business hours, voicemail and a website chat widget.',
     when:(d)=>{
       if (!d.ux.hasTelLink) return 'No tappable phone number on the site';
       return null;
-    }}
+    }},
+
+  { id:'vps', name:'VPS Hosting', cat:'Hosting', unit:'server',
+    url:'https://www.godaddy.com/hosting/vps-hosting',
+    blurb:'A private server with full root access, NVMe storage and a dedicated IP, in Linux or Windows, with cPanel/WHM or Plesk optional. Managed VPS is the same server with GoDaddy handling administration. For a site that has outgrown shared hosting, several sites that need isolating, or an application that needs its own resources.',
+    when:(d)=>{
+      const st=d.stack||{}, inf=d.infra||{};
+      if (st.hasStore && inf.host && !/godaddy/i.test(inf.host))
+        return `Running a store on ${inf.host}, which is where resources usually start to bite`;
+      return null;
+    }},
+
+  { id:'nodejs', name:'Node.js Hosting', cat:'Hosting', unit:'app',
+    url:'https://www.godaddy.com/hosting/nodejs',
+    blurb:'Deploys a Node app or framework site from a zip or a GitHub repo, detecting the framework and handling the build. HTTPS, a CDN and a web application firewall come with it, plus managed MySQL. Published apps run in a slot on a Web Hosting plan.',
+    when:(d)=>{
+      const fw=((d.stack&&d.stack.frameworks)||[]).join(' ');
+      if (/next|nuxt|react|vue|remix/i.test(fw))
+        return 'Front-end framework detected, which this deploys directly from a repo';
+      return null;
+    }},
+
+  { id:'paylinks', name:'Online Pay Links', cat:'Commerce', unit:'account',
+    url:'https://www.godaddy.com/payments/pay-links',
+    blurb:'A shareable payment link or QR code with a secure checkout page, so the business can take card, Apple Pay, Google Pay or ACH without a store. Sent by text, email or social, or scanned in person. Separate from invoicing, though it can collect on an invoice already sent.',
+    when:(d)=>{
+      if (d.stack&&d.stack.hasStore) return null;
+      const ind=(d.industry&&d.industry.guess)||'';
+      if (/service|trade|home|consult|coach|legal|account/i.test(ind))
+        return 'A service business with no checkout, so this takes payment without building a store';
+      return null;
+    }},
+
+  { id:'pos', name:'Point of Sale', cat:'Commerce', unit:'terminal',
+    url:'https://www.godaddy.com/payments/point-of-sale',
+    blurb:'Smart Terminals for selling in person, with inventory, orders and customers synced to the online store and marketplaces. Point of Sale Plus adds unlimited products, stock alerts and user roles, and lowers the in-person processing rate.',
+    when:(d)=>{
+      const ind=(d.industry&&d.industry.guess)||'';
+      if (/retail|shop|store|boutique|restaurant|cafe|food|bakery|salon/i.test(ind))
+        return 'Sells in person, so the counter and the website can share one catalogue';
+      return null;
+    }},
+
 ];
 
 /* Which products the scan itself points to, with the reason for each. */
@@ -1261,8 +1305,21 @@ const defaultTerm = id => DEFAULT_TERMS[id] || '1 year';
 /* Products sold in tiers. The guide picks one; it rides along into the
    quote, the proposal and the email so the customer sees which plan. */
 const TIERS = {
-  m365: ['Email Essentials', 'Email Plus with Security',
-         'Secure Online Essentials', 'Secure Business Professional']
+  m365:   ['Email Essentials', 'Email Plus with Security',
+           'Secure Online Essentials', 'Secure Business Professional'],
+  'wds-wp': ['Standard Website', 'Premium Website', 'Premium Web Store'],
+  store:  ['Free', 'Premium', 'Ecommerce'],
+  hosting:['Economy', 'Deluxe', 'Ultimate'],
+  mwp:    ['Basic', 'Deluxe', 'Ultimate'],
+  vps:    ['1 vCPU / 2GB', '2 vCPU / 4GB', '4 vCPU / 8GB', '4 vCPU / 16GB', 'Managed VPS'],
+  phone:  ['Deluxe (local number)', 'Ultimate (toll-free)'],
+  ssl:    ['Basic DV', 'Automated DV', 'Fully-Managed DV',
+           'Organization Validation (OV)', 'Extended Validation (EV)'],
+  security:['Standard', 'Advanced', 'Premium'],
+  payments:['Free', 'Plus'],
+  paylinks:['Free', 'Plus'],
+  pos:    ['Smart Terminal Pro', 'Smart Terminal Duo', 'Smart Terminal Flex',
+           'Card Reader', 'Point of Sale Plus (software)']
 };
 const tierOf = (id, q) => ((q && q.tier) || {})[id] || '';
 const withTier = (id, name, q) => { const t = tierOf(id, q); return t ? name + ' \u2014 ' + t : name; };
