@@ -693,7 +693,7 @@ function mountMail(){
     }));
   });
 
-  [['tgFind','findings'],['tgPrice','pricing'],['tgLead','lead'],['tgCta','cta']].forEach(([id,key]) => {
+  [['tgFind','findings'],['tgPrice','pricing'],['tgCta','cta'],['tgScore','score'],['tgPs','ps']].forEach(([id,key]) => {
     const el = $('#' + id);
     if (!el) return;
     el.addEventListener('change', () => {

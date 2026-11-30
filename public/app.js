@@ -957,7 +957,7 @@ function buildEmail(opts){
   const f = flags || {};
   const q = quote || {}, prices = q.prices || {}, terms = q.terms || {};
   const host = (() => { try { return new URL(audit.finalUrl).hostname.replace(/^www\./,''); }
-                        catch { return 'your website'; } })();
+                        catch { return 'your site'; } })();
   const who = (customer || '').trim();
   const sc = scenario || 'call', tn = tone || 'warm', ln = length || 'standard';
   const bk = (() => { const v = (author.booking || '').trim();
@@ -1027,13 +1027,24 @@ function buildEmail(opts){
   const parts = [greet, ''];
 
   const urgent = urgentItem(audit);
-  if (f.lead && urgent){
+
+  /* A number is concrete and gets read. Offered rather than forced, because
+     a low score opens a cold email badly if the tone is wrong. */
+  const sTotal = audit.score && audit.score.total;
+  if (f.score && typeof sTotal === 'number'){
     parts.push(tn === 'formal'
-      ? `Before anything else: ${urgent}. That is worth addressing regardless of what else you decide.`
-      : `One thing first, because it has a clock on it: ${urgent}.`, '');
+      ? `The review I ran scores ${host} at ${sTotal} out of 100. The detail is below.`
+      : `The review I ran puts ${host} at ${sTotal} out of 100, which is ${
+          sTotal >= 80 ? 'a solid base with a few gaps' :
+          sTotal >= 60 ? 'workable, with a few things costing you' :
+                         'lower than it needs to be'}.`, '');
   }
 
-  parts.push(OPENERS[sc][tn] || OPENERS.call.warm, '');
+  let opener = OPENERS[sc][tn] || OPENERS.call.warm;
+  if (f.score && sc === 'cold' && tn !== 'formal')
+    opener = short ? `The thing that stood out was ${short}. A couple of others below.`
+                   : 'A few things stood out that seemed worth passing on.';
+  parts.push(opener, '');
 
   if (f.findings !== false){
     const pool = crit.length ? crit : findings;
@@ -1050,17 +1061,22 @@ function buildEmail(opts){
   const chosen = PRODUCTS.filter(p => (ids || []).includes(p.id));
   if (chosen.length || (q.customs || []).length){
     parts.push(tn === 'formal' ? 'Recommendations:' : 'What I would suggest:');
+    const nItems = chosen.length + (q.customs || []).length;
     const priceLine = (name, blurb, rawPrice, term, n, unit) => {
       const count = Math.max(1, parseInt(n, 10) || 1);
       const amount = parseMoney(rawPrice);
       let cost = '';
       if (f.pricing !== false && rawPrice){
-        const each = count > 1 && amount !== null
-          ? `${count} ${plural(unit || 'item', count)} at ${money(amount)} each = ${money(amount * count)}`
-          : rawPrice;
-        cost = `  ${each}${term ? ` (${termPhrase(term)})` : ''}`;
+        const shown = amount !== null ? money(amount) : rawPrice;
+        const many = count > 1 && amount !== null;
+        const head = many ? money(amount * count) : shown;
+        const note = many ? ` (${count} ${plural(unit || 'item', count)} at ${shown} each)` : '';
+        cost = `, ${head}${term ? ` ${termPhrase(term)}` : ''}${note}`;
       }
-      const desc = ln === 'brief' ? '' : (blurb ? ': ' + (ln === 'detailed' ? blurb : firstSentence(blurb)) : '');
+      // with a long list the blurbs bury the prices, so they drop out
+      const room = ln === 'detailed' || (ln === 'standard' && nItems <= 3);
+      const desc = ln === 'brief' || !room || !blurb
+        ? '' : ': ' + (ln === 'detailed' ? blurb : firstSentence(blurb));
       return `  - ${name}${desc}${cost}`;
     };
     chosen.forEach(p => parts.push(priceLine(
@@ -1108,6 +1124,12 @@ function buildEmail(opts){
   const sig = [author.email, author.phone].filter(Boolean).join('  |  ');
   if (sig) parts.push(sig);
 
+  if (f.ps !== false && urgent){
+    parts.push('', tn === 'formal'
+      ? `P.S. ${urgent.charAt(0).toUpperCase()}${urgent.slice(1)}. Worth handling regardless of what else you decide.`
+      : `P.S. ${urgent.charAt(0).toUpperCase()}${urgent.slice(1)}. That one has a clock on it.`);
+  }
+
   const anyPrice = f.pricing !== false &&
     (chosen.some(p => (prices[p.id] || '').trim()) || (q.customs || []).some(c => (c.price || '').trim()));
   parts.push('', anyPrice
@@ -1121,6 +1143,7 @@ function buildEmail(opts){
 }
 
 function emailDraftHtml(audit){
+  /* The PS is only offered when there is something time-bound to put in it. */
   const urgent = urgentItem(audit);
   const seg = (name, list, selected) => `<div class="mseg" data-group="${name}">${list.map(o =>
     `<button type="button" data-val="${esc(o.id)}"${o.id===selected?' class="sel"':''}>${esc(o.label)}</button>`).join('')}</div>`;
@@ -1145,8 +1168,8 @@ function emailDraftHtml(audit){
         <label class="mtog"><input type="checkbox" id="tgPrice" checked> Include pricing</label>
         <label class="mtog"><input type="checkbox" id="tgCta" checked> Book-a-call button
           <span class="utip" id="tgCtaTip"></span></label>
-        ${urgent ? `<label class="mtog"><input type="checkbox" id="tgLead"> Lead with the deadline
-          <span class="utip">${esc(urgent)}</span></label>` : ''}
+        <label class="mtog"><input type="checkbox" id="tgScore"> Open with their score</label>
+        ${urgent ? `<label class="mtog"><input type="checkbox" id="tgPs" checked> Add a PS</label>` : ''}
       </div>
       <label for="mSubj">Subject <span class="opt" id="mSubjLen"></span></label>
       <input type="text" id="mSubj">
@@ -1415,7 +1438,7 @@ const TIERS = {
            'Card Reader', 'Point of Sale Plus (software)']
 };
 const tierOf = (id, q) => ((q && q.tier) || {})[id] || '';
-const withTier = (id, name, q) => { const t = tierOf(id, q); return t ? name + ' \u2014 ' + t : name; };
+const withTier = (id, name, q) => { const t = tierOf(id, q); return t ? `${name} (${t})` : name; };
 
 const TERMS = ['One-time','Monthly','Quarterly','3 months','6 months','1 year','2 years',
   '3 years','5 years','10 years'];
