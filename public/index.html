@@ -431,7 +431,7 @@ function renderLive(rebuildOnly){
     '<div id="seoSlot">' + seoDetailHtml(d, lastCrawl) + '</div>' +
     infraHtml(d) +
 
-    '<div id="psiSlot">' + (lastPsi ? psiHtml(lastPsi) : '<div class="sect" data-sec="speed">' +
+    '<div id="psiSlot">' + (lastPsi ? psiHtml(lastPsi) : '<div class="sect noprint" data-sec="speed">' +
       '<h3>Speed and experience, measured by Google</h3>' +
       '<div class="pending"><span class="dot"></span>Running Google\u2019s Lighthouse test. This usually takes 15 to 30 seconds.</div>' +
       '</div>') + '</div>' +

@@ -1390,15 +1390,24 @@ function quoteTotals(ids, q, customs){
   return [...buckets.entries()].map(([term, amount]) => ({ term, amount }));
 }
 
+/* "per monthly" is not English. Turn a term into a phrase that reads. */
+function termPhrase(term){
+  const t = String(term || '').trim().toLowerCase();
+  if (!t || /not specified/.test(t)) return '(term not set)';
+  if (/one-?time/.test(t)) return 'one-time';
+  if (t === 'monthly')   return 'per month';
+  if (t === 'quarterly') return 'per quarter';
+  if (t === '1 year')    return 'per year';
+  return 'per ' + t;
+}
+
 function totalsLine(totals){
   if (!totals.length) return '';
   const once = totals.filter(t => /one-?time/i.test(t.term));
   const rest = totals.filter(t => !/one-?time/i.test(t.term));
   // A line with no term picked yet gets the amount and nothing invented after it.
   const parts = once.map(t => `${money(t.amount)} one-time`)
-    .concat(rest.map(t => /not specified/i.test(t.term)
-      ? `${money(t.amount)} (term not set)`
-      : `${money(t.amount)} per ${t.term.toLowerCase()}`));
+    .concat(rest.map(t => `${money(t.amount)} ${termPhrase(t.term)}`));
   return parts.join(', then ');
 }
 
@@ -1411,46 +1420,58 @@ function pitchPanelHtml(suggested, picked, quote, include){
   const customs = q.customs || [];
   const inc = include || defaultInclude();
 
-  /* the fill-in-the-blank lines */
   const termOpts = (v) => TERMS.map(t =>
     `<option value="${esc(t)}"${t === v ? ' selected' : ''}>${esc(t)}</option>`).join('');
 
+  /* One card per thing being quoted. The fields sit in a fixed grid so the
+     Qty, Price and Term columns line up down the whole list, which is what
+     makes it skimmable on a call. */
   const line = (id, name, unit, price, term, qty, isCustom, idx, tier, blurb) => {
     const tot = isCustom
       ? (parseMoney(price) === null ? null : parseMoney(price) * Math.max(1, parseInt(qty,10) || 1))
       : lineTotal(q, id);
     const countable = isCustom || isCountable(unit);
     const n = Math.max(1, parseInt(qty, 10) || 1);
-    return `<div class="pline" data-id="${esc(id)}"${isCustom ? ` data-custom="${idx}"` : ''}>
-      <div class="pl-name">${isCustom
-        ? `<input class="pl-cname" type="text" value="${esc(name === 'Custom item' ? '' : name)}"
-                 placeholder="What are you quoting?" aria-label="Product or service name">`
-        : esc(name)}
-        <button type="button" class="pl-rm" title="Remove from the pitch"
-                aria-label="Remove ${esc(name)} from the pitch">Remove</button>
+    const tiers = TIERS[id] || [];
+    return `<div class="pline${countable ? '' : ' svc'}" data-id="${esc(id)}"${
+        isCustom ? ` data-custom="${idx}"` : ''}>
+      <div class="pl-head">
+        ${isCustom
+          ? `<input class="pl-cname" type="text" value="${esc(name === 'Custom item' ? '' : name)}"
+                    placeholder="What are you quoting?" aria-label="Product or service name">`
+          : `<span class="pl-name">${esc(name)}</span>`}
+        <button type="button" class="pl-rm" title="Remove from the quote"
+                aria-label="Remove ${esc(name)} from the quote">Remove</button>
       </div>
+
       ${isCustom ? `<input class="pl-cblurb" type="text" value="${esc(blurb || '')}"
-             placeholder="One line the customer will read (optional)"
-             aria-label="Description">` : ''}
-      ${(TIERS[id] || []).length ? `
-      <div class="pl-tierrow">
-        <span class="pl-lbl">Plan</span>
+             placeholder="One line the customer will read (optional)" aria-label="Description">` : ''}
+
+      ${tiers.length ? `
+      <label class="plf plf-plan">
+        <span class="plf-l">Plan</span>
         <select class="pl-tier" aria-label="Plan">
-          <option value="">pick a plan</option>
-          ${TIERS[id].map(t => `<option${t === tier ? ' selected' : ''}>${esc(t)}</option>`).join('')}
+          <option value="">Pick a plan</option>
+          ${tiers.map(t => `<option${t === tier ? ' selected' : ''}>${esc(t)}</option>`).join('')}
         </select>
-      </div>` : ''}
-      <div class="pl-fields">
+      </label>` : ''}
+
+      <div class="pl-grid">
         ${countable ? `
-        <input class="pl-qty" type="text" inputmode="numeric" value="${esc(String(n))}" aria-label="How many">
-        <span class="pl-unit" data-base="${esc(unit || 'item')}">${esc(plural(unit || 'item', n))}</span>
-        <span class="pl-lbl">at</span>` : ''}
-        <input class="pl-price" type="text" value="${esc(price || '')}" placeholder="$0.00"
-               aria-label="Price">
-        ${countable ? '<span class="pl-lbl">each,</span>' : ''}
-        <span class="pl-lbl">${countable ? 'billed' : 'per'}</span>
-        <select class="pl-term" aria-label="Term"><option value="">pick a term</option>${termOpts(term)}</select>
-        <span class="pl-tot">${tot === null || !countable || n < 2 ? '' : money(tot)}</span>
+        <label class="plf plf-qty">
+          <span class="plf-l">How many <span class="pl-unit" data-base="${esc(unit || 'item')}">${
+            esc(plural(unit || 'item', n))}</span></span>
+          <input class="pl-qty" type="text" inputmode="numeric" value="${esc(String(n))}">
+        </label>` : ''}
+        <label class="plf plf-price">
+          <span class="plf-l">${countable ? 'Price each' : 'Price'}</span>
+          <input class="pl-price" type="text" value="${esc(price || '')}" placeholder="$0.00">
+        </label>
+        <label class="plf plf-term">
+          <span class="plf-l">Billed</span>
+          <select class="pl-term"><option value="">Pick a term</option>${termOpts(term)}</select>
+        </label>
+        <div class="pl-tot">${tot === null || !countable || n < 2 ? '' : '= ' + money(tot)}</div>
       </div>
     </div>`;
   };
@@ -1458,14 +1479,15 @@ function pitchPanelHtml(suggested, picked, quote, include){
   const lines = sel.map(id => {
     const p = PRODUCTS.find(x => x.id === id);
     if (!p) return '';
-    return line(id, p.name, p.unit, (q.prices||{})[id], (q.terms||{})[id], (q.qty||{})[id] || 1, false, null, tierOf(id, q));
+    return line(id, p.name, p.unit, (q.prices||{})[id], (q.terms||{})[id],
+                (q.qty||{})[id] || 1, false, null, tierOf(id, q));
   }).join('')
   + customs.map((c, i) => line('custom' + i, c.name || 'Custom item', c.unit || 'item',
       c.price, c.term, c.qty || 1, true, i, '', c.blurb)).join('');
 
   const totals = quoteTotals(sel, q, customs);
 
-  /* the catalog, one row each */
+  /* the picker, one line each, grouped by category */
   const cats = {};
   PRODUCTS.forEach(p => { (cats[p.cat] ||= []).push(p); });
   const CAT_ORDER = ['Email','Domains','Websites','Marketing','Security','Hosting','Commerce','Brand'];
@@ -1479,13 +1501,16 @@ function pitchPanelHtml(suggested, picked, quote, include){
         data-id="${esc(p.id)}" data-sug="${why ? 1 : 0}"
         data-search="${esc((p.name + ' ' + cat + ' ' + (why || '')).toLowerCase())}">
       <span class="pr-tick" aria-hidden="true"></span>
-      <span class="pr-main"><span class="pr-name">${esc(p.name)}</span>
-        <span class="pr-cat">${esc(cat)}</span></span>
+      <span class="pr-main">
+        <span class="pr-name">${esc(p.name)}</span>
+        <span class="pr-cat">${esc(cat)}</span>
+      </span>
       ${why ? `<span class="pr-why">${esc(why)}</span>` : ''}
     </button>`;
   }).join('')).join('');
 
   const nSug = Object.keys(suggested).length;
+  const nOn  = sel.length + customs.length;
 
   const sections = SECTIONS.map(s =>
     `<label class="sectog"><input type="checkbox" class="sectogbox" value="${esc(s.key)}"${
@@ -1495,41 +1520,56 @@ function pitchPanelHtml(suggested, picked, quote, include){
     <header>
       <div>
         <h3>What to pitch</h3>
-        <p>${nSug ? `${nSug} matched by the scan.` : 'Nothing matched automatically.'} Search, tick, then fill in the blanks.</p>
+        <p>Your working panel. None of it reaches the customer except the products you quote.</p>
       </div>
-      <div class="pcount"><b id="pitchCount">${sel.length + customs.length}</b> on the quote</div>
+      <div class="pcount"><b id="pitchCount">${nOn}</b> on the quote</div>
     </header>
 
-    <div class="plines" id="plines">
-      ${lines || '<p class="plempty">Nothing on the quote yet. Tick something below.</p>'}
-      <div class="ptotals" id="ptotals">${totals.length
-        ? `<span class="ptl">Adds up to</span><b>${esc(totalsLine(totals))}</b>` : ''}</div>
-      <button type="button" class="paddcustom" id="pAddCustom">+ Add something not in the list</button>
+    <div class="pgrid">
+      <section class="pcol pcol-pick">
+        <div class="pch">
+          <h4><span class="pstep">1</span> Choose</h4>
+          <span class="pch-n">${nSug ? `${nSug} matched by the scan` : 'nothing matched'}</span>
+        </div>
+        <div class="psearch">
+          <input type="text" id="pSearch" placeholder="Search ${PRODUCTS.length} products&hellip;" autocomplete="off">
+          <button type="button" id="pShowAll" class="pshow">Show all</button>
+        </div>
+        <div class="pcat" id="pCat" data-mode="suggested">${rows}</div>
+      </section>
+
+      <section class="pcol pcol-price">
+        <div class="pch">
+          <h4><span class="pstep">2</span> Price it</h4>
+          <button type="button" class="paddcustom" id="pAddCustom">+ Something else</button>
+        </div>
+        <div class="plines" id="plines">
+          ${lines || `<p class="plempty">Nothing on the quote yet.<br>
+            Pick from the list on the left, or add something of your own.</p>`}
+        </div>
+        <div class="ptotals" id="ptotals">${totals.length
+          ? `<span class="ptl">Adds up to</span><b>${esc(totalsLine(totals))}</b>` : ''}</div>
+      </section>
     </div>
 
-    <div class="psearch">
-      <input type="text" id="pSearch" placeholder="Search products&hellip;" autocomplete="off">
-      <button type="button" id="pShowAll" class="pshow">Show all ${PRODUCTS.length}</button>
-    </div>
+    <div class="pfoot">
+      <details class="psections">
+        <summary>What goes in the customer&rsquo;s report<span class="secount" id="secCount"></span></summary>
+        <div class="secgrid">${sections}</div>
+        <p class="secnote">The disclaimer is always included and cannot be turned off.</p>
+      </details>
 
-    <div class="pcat" id="pCat" data-mode="suggested">${rows}</div>
+      <div class="qfields">
+        <label for="qIntro">Note to the customer <span class="opt">optional</span></label>
+        <textarea id="qIntro" rows="3" placeholder="Thanks for your time today. Here is what we talked through."></textarea>
+        <label for="qTotal">Override the total <span class="opt">optional, otherwise it adds up on its own</span></label>
+        <input type="text" id="qTotal" placeholder="${esc(totalsLine(totals) || 'e.g. $1,499 one-time, then $180/mo')}">
+      </div>
 
-    <details class="psections">
-      <summary>What goes in the customer&rsquo;s report<span class="secount" id="secCount"></span></summary>
-      <div class="secgrid">${sections}</div>
-      <p class="secnote">The disclaimer is always included and cannot be turned off.</p>
-    </details>
-
-    <div class="qfields">
-      <label for="qIntro">Note to the customer <span class="opt">optional</span></label>
-      <textarea id="qIntro" rows="3" placeholder="Thanks for your time today. Here is what we talked through."></textarea>
-      <label for="qTotal">Override the total <span class="opt">optional, otherwise it adds up on its own</span></label>
-      <input type="text" id="qTotal" placeholder="${esc(totalsLine(totals) || 'e.g. $1,499 one-time, then $180/mo')}">
-    </div>
-
-    <div class="modes">
-      <button type="button" data-mode="report" class="sel">Export as report</button>
-      <button type="button" data-mode="proposal">Export as proposal</button>
+      <div class="modes">
+        <button type="button" data-mode="report" class="sel">Export as report</button>
+        <button type="button" data-mode="proposal">Export as proposal</button>
+      </div>
     </div>
 
     <footer><span id="pitchHint">Ticked products appear on the customer&rsquo;s report and PDF. This panel does not.</span></footer>
@@ -1560,7 +1600,7 @@ function quoteHtml(ids, quote, author){
       <div class="qpcell">
         <div class="qprice${price ? '' : ' tbc'}">${
           total !== null ? esc(money(total)) : (price ? esc(price) : 'Price to confirm')}</div>
-        ${term ? `<div class="qterm">${esc(term)}</div>` : ''}
+        ${term ? `<div class="qterm">${esc(termPhrase(term))}</div>` : ''}
       </div>
     </div>`;
   };

@@ -361,81 +361,6 @@ details.disclaimer > summary:focus-visible{outline:2px solid var(--mint-deep);ou
 .wdsline b{color:var(--ink)}
 .wdsline a{color:var(--mint-ink);font-weight:600;text-decoration:underline;margin-left:4px}
 
-/* ── Pitch panel (guide only, never printed) ── */
-.pitch{margin-top:22px;border:1px solid var(--ink);border-radius:var(--r);overflow:hidden;background:var(--card)}
-.pitch > header{background:var(--ink);color:#fff;padding:15px 20px;display:flex;
-  justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
-.pitch > header h3{font-size:1.05rem;font-weight:700}
-.pitch > header p{font-size:.83rem;color:#aeb6ba;margin-top:3px}
-.pcount{font-size:.78rem;color:#aeb6ba;white-space:nowrap;text-align:right}
-.pcount b{color:var(--mint);font-size:1.45rem;font-weight:800;display:block;line-height:1}
-
-/* the quote lines, written as a sentence with blanks */
-.plines{padding:14px 20px 4px}
-.plempty{font-size:.86rem;color:var(--muted);padding:6px 0 10px}
-.pline{padding:10px 0;border-bottom:1px solid var(--surface-2)}
-.pl-name{font-weight:700;font-size:.93rem;margin-bottom:5px}
-.pl-fields{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:.85rem;color:var(--ink-3)}
-.pl-lbl{color:var(--muted)}
-.pl-qty{width:46px;text-align:center}
-.pl-price{width:96px}
-.pl-fields input,.pl-fields select{padding:6px 8px;font:inherit;font-size:.84rem;
-  border:1px solid var(--rule);border-radius:6px;background:var(--paper);color:var(--ink)}
-.pl-fields input:focus,.pl-fields select:focus{outline:none;border-color:var(--mint-deep);background:#fff}
-.pl-unit{min-width:62px}
-.pl-tot{margin-left:auto;font-weight:800;color:var(--mint-ink);font-variant-numeric:tabular-nums}
-.pl-rm{background:0;border:0;color:var(--muted);font-size:1.15rem;line-height:1;cursor:pointer;padding:0 2px}
-.pl-rm:hover{color:var(--crit)}
-.ptotals{display:flex;justify-content:flex-end;align-items:baseline;gap:9px;padding:11px 0 4px;
-  font-size:.9rem;border-top:1px solid var(--rule-soft);margin-top:4px;min-height:0}
-.ptotals:empty{display:none}
-.ptl{color:var(--muted);font-size:.8rem}
-.ptotals b{font-size:1rem;font-weight:800}
-.paddcustom{background:0;border:0;font:inherit;font-size:.84rem;color:var(--mint-ink);
-  text-decoration:underline;cursor:pointer;padding:9px 0 12px}
-
-/* search and the condensed catalog */
-.psearch{display:flex;gap:8px;padding:4px 20px 10px;border-top:1px solid var(--rule-soft)}
-.psearch input{flex:1;padding:9px 12px;font:inherit;font-size:.87rem;border:1px solid var(--rule);
-  border-radius:8px;background:var(--paper);color:var(--ink)}
-.psearch input:focus{outline:none;border-color:var(--mint-deep);background:#fff}
-.pshow{font:inherit;font-size:.8rem;font-weight:600;background:#fff;border:1px solid var(--rule);
-  border-radius:8px;padding:0 13px;cursor:pointer;color:var(--ink-3);white-space:nowrap}
-.pshow:hover{border-color:var(--mint-deep);color:var(--mint-ink)}
-
-.pcat{padding:0 12px 10px;max-height:290px;overflow-y:auto}
-.pcat.empty::after{content:'Nothing matches that search.';display:block;
-  font-size:.85rem;color:var(--muted);padding:12px 8px}
-.prow{display:flex;align-items:baseline;gap:9px;width:100%;text-align:left;background:0;border:0;
-  font:inherit;cursor:pointer;padding:8px;border-radius:7px;flex-wrap:wrap}
-.prow:hover{background:var(--paper)}
-.prow[hidden]{display:none}
-.pr-tick{width:15px;height:15px;border:1.5px solid var(--rule);border-radius:4px;flex:none;
-  position:relative;top:2px}
-.prow.on .pr-tick{background:var(--ink);border-color:var(--ink)}
-.prow.on .pr-tick::after{content:'';position:absolute;left:4px;top:1px;width:4px;height:8px;
-  border:solid var(--mint);border-width:0 2px 2px 0;transform:rotate(45deg)}
-.pr-main{flex:1;display:flex;align-items:baseline;gap:8px;min-width:0}
-.pr-name{font-size:.89rem;font-weight:600}
-.prow.sug .pr-name{font-weight:700}
-.pr-cat{font-size:.72rem;color:var(--muted)}
-.pr-why{flex-basis:100%;font-size:.77rem;color:var(--crit);padding-left:24px;line-height:1.4}
-
-/* which blocks the customer sees */
-.psections{border-top:1px solid var(--rule-soft);border-bottom:1px solid var(--rule-soft)}
-.psections > summary{cursor:pointer;padding:13px 20px;font-size:.87rem;font-weight:700;
-  list-style:none;display:flex;justify-content:space-between;align-items:center}
-.psections > summary::-webkit-details-marker{display:none}
-.psections > summary::after{content:'';width:8px;height:8px;border-right:2px solid var(--muted);
-  border-bottom:2px solid var(--muted);transform:rotate(45deg);margin-left:10px;margin-top:-4px}
-.psections[open] > summary::after{transform:rotate(-135deg);margin-top:2px}
-.secount{font-size:.76rem;font-weight:500;color:var(--muted);margin-left:auto;margin-right:6px}
-.secgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:2px 18px;padding:0 20px 8px}
-.sectog{display:flex;align-items:center;gap:8px;font-size:.85rem;color:var(--ink-3);
-  cursor:pointer;padding:5px 0}
-.sectog input{width:15px;height:15px;accent-color:var(--mint-deep);margin:0}
-.secnote{font-size:.78rem;color:var(--muted);padding:2px 20px 14px}
-
 /* ── Customer recommendations ── */
 .recs{margin-top:32px;border:1.5px solid var(--rule);border-radius:12px;overflow:hidden}
 .recs > header{background:var(--ink);color:#fff;padding:18px 22px}
@@ -1038,20 +963,6 @@ details.fold{border-bottom:1px solid var(--hair)}
   background:var(--muted);color:#fff;border-radius:999px;padding:3px 10px;pointer-events:none}
 @media print{ .excluded{display:none !important} }
 
-/* ── Quote line: plan tier, typed-in items, a plain Remove ── */
-.pl-name{display:flex;align-items:center;gap:10px}
-.pl-cname{flex:1;min-width:0;font:inherit;font-size:.93rem;font-weight:700;
-  padding:7px 10px;border:1px solid var(--rule);border-radius:7px;background:var(--paper);color:var(--ink)}
-.pl-cblurb{display:block;width:100%;font:inherit;font-size:.82rem;margin:6px 0 2px;
-  padding:6px 10px;border:1px solid var(--rule);border-radius:7px;background:var(--paper);color:var(--ink-3)}
-.pl-cname:focus,.pl-cblurb:focus{outline:none;border-color:var(--mint-deep);background:#fff}
-.pl-cname::placeholder,.pl-cblurb::placeholder{color:var(--muted);font-weight:400}
-
-.pl-tierrow{display:flex;align-items:center;gap:8px;margin:2px 0 7px}
-.pl-tier{font:inherit;font-size:.84rem;padding:6px 8px;border:1px solid var(--rule);
-  border-radius:6px;background:var(--paper);color:var(--ink);max-width:260px}
-.pl-tier:focus{outline:none;border-color:var(--mint-deep);background:#fff}
-
 /* a word beats a bare x next to a multiplication sign */
 .pl-rm{margin-left:auto;background:0;border:0;font:inherit;font-size:.78rem;font-weight:600;
   color:var(--muted);cursor:pointer;padding:3px 7px;border-radius:6px;flex:none}
@@ -1065,7 +976,187 @@ details.fold{border-bottom:1px solid var(--hair)}
 @media print{ .cta-book{background:none !important;color:#111 !important;
   border:1pt solid #111;border-radius:3pt;padding:5pt 10pt;font-size:9pt} }
 
-/* the panel footer had no padding of its own, so the hint sat on the edge */
-.pitch > footer{background:var(--ink);color:#aeb6ba;padding:14px 20px 16px;
-  font-size:.8rem;line-height:1.5;border-top:1px solid rgba(255,255,255,.1)}
-.pitch > footer #pitchHint{display:block;max-width:70ch}
+/* ══ Pitch panel (guide only, never printed) ═══════════════════════════
+   Two panes: choose on the left, price on the right. The pricing fields
+   sit in a fixed grid so the columns line up down the whole list. */
+.pitch{margin-top:22px;border:1px solid var(--rule);border-radius:var(--r);
+  overflow:hidden;background:var(--card)}
+.pitch > header{background:var(--ink);color:#fff;padding:16px 20px;display:flex;
+  justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.pitch > header h3{font-size:1.05rem;font-weight:700}
+.pitch > header p{font-size:.82rem;color:#aeb6ba;margin-top:3px;max-width:60ch}
+.pcount{font-size:.76rem;color:#aeb6ba;text-align:right;white-space:nowrap}
+.pcount b{color:var(--mint);font-size:1.5rem;font-weight:800;display:block;line-height:1}
+
+.pgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);align-items:start}
+.pcol{min-width:0}
+.pcol-pick{border-right:1px solid var(--rule-soft);background:var(--paper)}
+
+/* each pane announces its step */
+.pch{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:14px 18px 10px}
+.pch h4{font-size:.95rem;font-weight:800;display:flex;align-items:center;gap:9px}
+.pstep{display:inline-grid;place-items:center;width:21px;height:21px;border-radius:50%;
+  background:var(--ink);color:var(--mint);font-size:.74rem;font-weight:800}
+.pch-n{font-size:.76rem;color:var(--muted)}
+
+/* ── left: search and the product list ── */
+.psearch{display:flex;gap:8px;padding:0 18px 10px}
+.psearch input{flex:1;min-width:0;padding:9px 12px;font:inherit;font-size:.86rem;
+  border:1px solid var(--rule);border-radius:8px;background:#fff;color:var(--ink)}
+.psearch input:focus{outline:none;border-color:var(--mint-deep);box-shadow:0 0 0 3px rgba(166,255,248,.5)}
+.pshow{font:inherit;font-size:.78rem;font-weight:600;background:#fff;border:1px solid var(--rule);
+  border-radius:8px;padding:0 12px;cursor:pointer;color:var(--ink-3);white-space:nowrap}
+.pshow:hover{border-color:var(--mint-deep);color:var(--mint-ink)}
+
+.pcat{padding:0 10px 14px;max-height:360px;overflow-y:auto}
+.pcat.empty::after{content:'Nothing matches that search.';display:block;
+  font-size:.84rem;color:var(--muted);padding:14px 8px}
+.prow{display:flex;align-items:flex-start;gap:10px;width:100%;text-align:left;background:0;
+  border:1px solid transparent;font:inherit;cursor:pointer;padding:9px 10px;border-radius:8px;
+  flex-wrap:wrap;margin-bottom:1px}
+.prow:hover{background:#fff;border-color:var(--rule)}
+.prow.on{background:#fff;border-color:var(--ink)}
+.prow[hidden]{display:none}
+.pr-tick{width:16px;height:16px;border:1.5px solid var(--rule);border-radius:5px;flex:none;
+  position:relative;top:2px;background:#fff}
+.prow.on .pr-tick{background:var(--ink);border-color:var(--ink)}
+.prow.on .pr-tick::after{content:'';position:absolute;left:4.5px;top:1px;width:4px;height:8px;
+  border:solid var(--mint);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.pr-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.pr-name{font-size:.87rem;font-weight:600;line-height:1.35}
+.prow.sug .pr-name{font-weight:700}
+.pr-cat{font-size:.7rem;color:var(--muted);letter-spacing:.04em;text-transform:uppercase}
+.pr-why{flex-basis:100%;font-size:.76rem;color:var(--crit);padding-left:26px;line-height:1.45}
+
+/* ── right: the quote lines ── */
+.paddcustom{background:#fff;border:1px solid var(--rule);font:inherit;font-size:.78rem;
+  font-weight:600;color:var(--ink-3);cursor:pointer;padding:6px 12px;border-radius:999px}
+.paddcustom:hover{border-color:var(--mint-deep);color:var(--mint-ink)}
+.plines{padding:0 18px}
+.plempty{font-size:.85rem;color:var(--muted);line-height:1.6;padding:18px;text-align:center;
+  border:1px dashed var(--rule);border-radius:10px}
+
+.pline{border:1px solid var(--rule);border-radius:10px;padding:12px 14px;margin-bottom:10px;
+  background:var(--card)}
+.pl-head{display:flex;align-items:center;gap:10px;margin-bottom:9px}
+.pl-name{font-weight:700;font-size:.92rem;line-height:1.3}
+.pl-rm{margin-left:auto;background:0;border:0;font:inherit;font-size:.74rem;font-weight:600;
+  color:var(--muted);cursor:pointer;padding:3px 7px;border-radius:6px;flex:none}
+.pl-rm:hover{background:rgba(214,64,64,.1);color:var(--crit)}
+
+/* the aligned field grid: qty, price, term, running total */
+.pl-grid{display:grid;grid-template-columns:92px minmax(96px,1fr) minmax(112px,1.1fr) auto;
+  gap:10px;align-items:end}
+.pline.svc .pl-grid{grid-template-columns:minmax(96px,1fr) minmax(112px,1.1fr) auto}
+.plf{display:flex;flex-direction:column;gap:4px;min-width:0}
+.plf-l{font-size:.7rem;font-weight:700;color:var(--muted);letter-spacing:.05em;
+  text-transform:uppercase;line-height:1.3}
+.plf input,.plf select{width:100%;font:inherit;font-size:.86rem;padding:8px 10px;
+  border:1px solid var(--rule);border-radius:7px;background:var(--paper);color:var(--ink)}
+.plf input:focus,.plf select:focus{outline:none;border-color:var(--mint-deep);background:#fff;
+  box-shadow:0 0 0 3px rgba(166,255,248,.5)}
+.plf-plan{margin-bottom:10px}
+.plf-plan select{max-width:320px}
+.pl-tot{font-weight:800;font-size:.95rem;color:var(--mint-ink);white-space:nowrap;
+  padding-bottom:9px;font-variant-numeric:tabular-nums}
+
+.pl-cname{flex:1;min-width:0;font:inherit;font-size:.9rem;font-weight:700;padding:8px 10px;
+  border:1px solid var(--rule);border-radius:7px;background:var(--paper);color:var(--ink)}
+.pl-cblurb{display:block;width:100%;font:inherit;font-size:.81rem;margin:0 0 10px;padding:7px 10px;
+  border:1px solid var(--rule);border-radius:7px;background:var(--paper);color:var(--ink-3)}
+.pl-cname:focus,.pl-cblurb:focus{outline:none;border-color:var(--mint-deep);background:#fff}
+.pl-cname::placeholder,.pl-cblurb::placeholder{color:var(--muted);font-weight:400}
+
+.ptotals{display:flex;justify-content:flex-end;align-items:baseline;gap:9px;
+  padding:12px 18px 16px;font-size:.92rem}
+.ptotals:empty{padding:0}
+.ptl{color:var(--muted);font-size:.78rem}
+.ptotals b{font-size:1.05rem;font-weight:800}
+
+/* ── below both panes ── */
+.pfoot{border-top:1px solid var(--rule-soft)}
+.psections > summary{cursor:pointer;padding:13px 20px;font-size:.86rem;font-weight:700;
+  list-style:none;display:flex;align-items:center}
+.psections > summary::-webkit-details-marker{display:none}
+.psections > summary::after{content:'';width:7px;height:7px;border-right:2px solid var(--muted);
+  border-bottom:2px solid var(--muted);transform:rotate(45deg);margin-left:10px;margin-top:-4px}
+.psections[open] > summary::after{transform:rotate(-135deg);margin-top:2px}
+.secount{font-size:.75rem;font-weight:500;color:var(--muted);margin-left:auto}
+.secgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:2px 18px;
+  padding:0 20px 8px}
+.sectog{display:flex;align-items:center;gap:8px;font-size:.84rem;color:var(--ink-3);
+  cursor:pointer;padding:5px 0}
+.sectog input{width:15px;height:15px;accent-color:var(--mint-deep);margin:0}
+.secnote{font-size:.77rem;color:var(--muted);padding:2px 20px 14px}
+
+.pitch > footer{background:var(--ink);color:#aeb6ba;padding:13px 20px 15px;
+  font-size:.79rem;line-height:1.5}
+
+@media (max-width:860px){
+  .pgrid{grid-template-columns:1fr}
+  .pcol-pick{border-right:0;border-bottom:1px solid var(--rule-soft)}
+  .pcat{max-height:260px}
+  .pl-grid,.pline.svc .pl-grid{grid-template-columns:1fr 1fr;gap:9px}
+  .pl-tot{grid-column:1/-1;padding-bottom:0;text-align:right}
+}
+@media print{ .pitch{display:none !important} }
+
+/* ══ PDF, final pass ═══════════════════════════════════════════════════
+   Browsers drop background colour when printing, which was turning the
+   score bars into solid black slabs. Asking for exact colour brings the
+   charts back, so the PDF reads like the report rather than a fax. */
+@media print{
+  html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body{font-size:10.5pt;line-height:1.5;color:#1a1a1a}
+  @page{margin:16mm 15mm 14mm}
+
+  /* The cover already says who prepared it; the card repeated it. */
+  .byline{display:none !important}
+
+  /* Never print a section that is still loading, or an action that
+     cannot be clicked on paper. */
+  .pending{display:none !important}
+  [data-sec="speed"]:has(.pending){display:none !important}
+  .sect:has(> .pending),.folds:has(> .pending){display:none !important}
+  .cta,.chips,.chiprow{display:none !important}
+
+  /* Let long sections flow. Only small, self-contained units are kept
+     whole, otherwise one unbreakable block leaves half a page empty. */
+  .fit,.recs,.mktg,.comp,.quote,.folds,.fitcard,.sect{
+    break-inside:auto;page-break-inside:auto}
+  .qline,.rec,.finding,.gcard,.vg,.crisk,.meter,.repbox{
+    break-inside:avoid;page-break-inside:avoid}
+  h3,h4{break-after:avoid-page;page-break-after:avoid}
+  p,li{orphans:3;widows:3}
+
+  /* charts */
+  .vbar,.vbar-fill,.sbar,.sbar-fill,.vgauge,.vsplit{break-inside:avoid}
+  .vbar,.sbar{border:0.5pt solid #d8dcde}
+  .scorebars .sbar-fill{min-width:2pt}
+
+  /* the proposal table reads better with the price beside the name */
+  .quote .qname{font-size:11pt;font-weight:800}
+  .quote .qprice{font-size:10pt;font-weight:700;white-space:nowrap}
+  .quote .qterm,.quote .qqty{font-size:8.5pt;color:#5a6165}
+  .qline{padding:10pt 0;border-bottom:0.5pt solid #e3e7e9}
+
+  /* the small print, compact and clearly secondary */
+  .disclaimer{font-size:7.6pt;line-height:1.45;color:#5a6165;
+    break-before:page;page-break-before:always;
+    border:0;border-top:1pt solid #c7ccce;padding-top:10pt;margin-top:0}
+  .disclaimer h4,.disclaimer b{color:#1a1a1a}
+  .disclaimer p{margin-top:6pt}
+
+  .pfoot,.secnav,.zone,.sharebar,.pitch,.mailer,.fbtn,.fbwrap,.excluded{display:none !important}
+}
+@media print{ .noprint{display:none !important} }
+@media print{
+  /* the price column was taking a third of the page for two short lines,
+     and the blurb's reading-width cap squeezed the rest */
+  .qline{gap:24pt;align-items:baseline}
+  .qmain{flex:1 1 auto;min-width:0}
+  .qblurb{max-width:none}
+  .qpcell{flex:0 0 96pt;text-align:right}
+  .qprice{min-width:0}
+}
