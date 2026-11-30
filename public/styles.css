@@ -893,32 +893,6 @@ details.fold{border-bottom:1px solid var(--hair)}
    The report link lives at the top of it so it is reachable mid-call. */
 .sn-zone{display:none}
 .sn-share{display:none}
-
-@media (min-width:1180px){
-  body.has-sidebar main.wrap{max-width:1240px;padding-left:272px}
-  .secnav{position:fixed;top:84px;left:max(20px, calc(50% - 620px));width:224px;
-    background:none;border:0;padding:0;margin:0;backdrop-filter:none;-webkit-backdrop-filter:none;
-    max-height:calc(100vh - 110px);overflow-y:auto;scrollbar-width:thin}
-  .secnav-in{display:block;overflow:visible}
-  .secnav a{display:flex;align-items:baseline;gap:9px;padding:7px 11px;border-radius:8px;
-    font-size:.84rem;margin-bottom:1px;border:0}
-  .secnav a:hover{background:var(--surface);border:0}
-  .secnav a.cur{background:var(--ink);color:var(--mint)}
-  .secnav a .n{opacity:.45;font-size:.74rem;min-width:13px}
-  .sn-zone{display:block;font-size:.68rem;font-weight:700;color:var(--muted);
-    letter-spacing:.09em;text-transform:uppercase;padding:14px 11px 5px}
-  .sn-zone:first-child{padding-top:0}
-  .sn-share{display:block;background:var(--ink);border-radius:10px;padding:11px 12px 12px;margin-bottom:14px}
-  .sn-share[hidden]{display:none !important}
-  .sn-sl{display:block;font-size:.68rem;font-weight:700;color:var(--mint);
-    letter-spacing:.07em;text-transform:uppercase;margin-bottom:6px}
-  .sn-share input{width:100%;padding:7px 9px;font:inherit;font-size:.74rem;background:#1e2224;
-    border:1px solid #32383a;border-radius:6px;color:#fff;margin-bottom:6px}
-  .sn-share button{width:100%;font:inherit;font-size:.78rem;font-weight:700;background:var(--mint);
-    color:var(--ink);border:0;border-radius:6px;padding:7px;cursor:pointer}
-}
-@media (max-width:1179px){
-  .secnav .sn-share{display:none}
 }
 @media print{ body.has-sidebar main.wrap{padding-left:0;max-width:none} }
 
@@ -1160,3 +1134,45 @@ details.fold{border-bottom:1px solid var(--hair)}
   .qpcell{flex:0 0 96pt;text-align:right}
   .qprice{min-width:0}
 }
+
+/* ── Email composer: subject options, preview line ── */
+.msubjs{display:flex;flex-wrap:wrap;gap:7px;margin:7px 0 4px}
+.msubjs button{font:inherit;font-size:.8rem;background:var(--paper);border:1px solid var(--rule);
+  border-radius:999px;padding:6px 13px;cursor:pointer;color:var(--ink-3);
+  display:inline-flex;align-items:center;gap:8px;text-align:left}
+.msubjs button:hover{border-color:var(--mint-deep)}
+.msubjs button.sel{background:var(--ink);color:#fff;border-color:var(--ink)}
+.msubjs button span{font-size:.68rem;opacity:.6;font-variant-numeric:tabular-nums}
+.opt.warn{color:var(--crit);font-weight:600}
+.mpreview{font-size:.8rem;color:var(--muted);line-height:1.5;margin-top:10px;
+  padding:9px 12px;background:var(--paper);border-radius:8px;border:1px dashed var(--rule)}
+.mtog input:disabled + *,.mtog input:disabled{opacity:.5}
+
+/* ── Sidebar: the customer link, findable at a glance mid-call ── */
+@media (min-width:1180px){
+  .sn-share{display:block;position:sticky;top:0;z-index:2;border-radius:12px;
+    padding:13px 14px 14px;margin-bottom:16px}
+  .sn-share[hidden]{display:none !important}
+  .sn-share.ready{background:var(--ink);border:2px solid var(--mint)}
+  .sn-share.waiting{background:var(--paper);border:1px dashed var(--rule)}
+  .sn-sl{display:block;font-size:.68rem;font-weight:800;letter-spacing:.09em;
+    text-transform:uppercase;margin-bottom:8px}
+  .sn-share.ready .sn-sl{color:var(--mint)}
+  .sn-share.waiting .sn-sl{color:var(--muted)}
+  .sn-share input{width:100%;padding:9px 10px;font:inherit;font-size:.76rem;background:#1e2224;
+    border:1px solid #33393c;border-radius:7px;color:#fff;text-overflow:ellipsis}
+  .sn-btns{display:flex;gap:7px;margin-top:9px}
+  .sn-share button,.sn-share .sn-btns a{flex:1;font:inherit;font-size:.8rem;font-weight:800;
+    border-radius:8px;padding:9px 10px;cursor:pointer;text-align:center;text-decoration:none;
+    border:0;line-height:1.2}
+  #snCopy{background:var(--mint);color:var(--ink)}
+  #snCopy:hover{background:#fff}
+  #snOpen{background:0;border:1px solid #4a5154 !important;color:var(--mint)}
+  #snOpen:hover{border-color:var(--mint) !important}
+  .sn-wait{font-size:.76rem;color:var(--ink-3);line-height:1.5}
+  .sn-wait b{color:var(--ink)}
+  #snJump{width:100%;margin-top:9px;background:var(--ink);color:#fff}
+  #snJump:hover{background:var(--mint-deep);color:var(--ink)}
+}
+.secnav .sn-share{display:none}
+@media (min-width:1180px){ .secnav .sn-share{display:block} }

@@ -70,7 +70,8 @@ function bylineHtml(author, savedAt){
       ${author.email || author.phone ? `<div class="contact">${
         [author.email, author.phone].filter(Boolean).map(esc).join(' &middot; ')}</div>` : ''}
     </div>
-    ${author.booking || author.email ? `<div class="bycta">${bookCta(author, 'Book a call')}</div>` : ''}
+    ${savedAt && (author.booking || author.email)
+      ? `<div class="bycta">${bookCta(author, 'Book a call')}</div>` : ''}
   </div>`;
 }
 
@@ -307,14 +308,28 @@ function buildSectionNav(reportEl, shareUrl){
   const nav = document.createElement('nav');
   nav.className = 'secnav on';
   nav.innerHTML =
-    `<div class="sn-share" id="snShare"${shareUrl ? '' : ' hidden'}>
-       <span class="sn-sl">Report link</span>
-       <input type="text" id="snUrl" readonly value="${esc(shareUrl || '')}">
-       <button type="button" id="snCopy">Copy</button>
+    `<div class="sn-share${shareUrl ? ' ready' : ' waiting'}" id="snShare">
+       <span class="sn-sl">Customer report link</span>
+       ${shareUrl ? `
+       <input type="text" id="snUrl" readonly value="${esc(shareUrl)}"
+              title="${esc(shareUrl)}" aria-label="Customer report link">
+       <div class="sn-btns">
+         <button type="button" id="snCopy">Copy link</button>
+         <a id="snOpen" href="${esc(shareUrl)}" target="_blank" rel="noopener">Open</a>
+       </div>` : `
+       <p class="sn-wait">Not created yet. Use <b>Save &amp; create link</b> at the
+         foot of the report, and it appears here.</p>
+       <button type="button" id="snJump">Take me there</button>`}
      </div>
      <div class="secnav-in">${html}</div>`;
   host.insertBefore(nav, reportEl);
   document.body.classList.add('has-sidebar');
+
+  const jump = nav.querySelector('#snJump');
+  if (jump) jump.addEventListener('click', () => {
+    const b = document.getElementById('saveBtn') || document.getElementById('sharebar');
+    if (b) scrollToEl(b);
+  });
 
   const copy = nav.querySelector('#snCopy');
   if (copy) copy.addEventListener('click', async () => {
@@ -359,10 +374,29 @@ function applyIncludeMarks(root, inc){
   });
 }
 
-/* Once a link exists it has to stay reachable without scrolling. */
+/* Once a link exists it has to stay reachable without scrolling, so the
+   box swaps from its waiting state to the link itself in place. */
 function showShareLink(url){
   const box = document.getElementById('snShare');
-  if (box){ box.hidden = false; document.getElementById('snUrl').value = url; }
+  if (!box) return;
+  box.hidden = false;
+  box.classList.remove('waiting');
+  box.classList.add('ready');
+  box.innerHTML =
+    `<span class="sn-sl">Customer report link</span>
+     <input type="text" id="snUrl" readonly value="${esc(url)}"
+            title="${esc(url)}" aria-label="Customer report link">
+     <div class="sn-btns">
+       <button type="button" id="snCopy">Copy link</button>
+       <a id="snOpen" href="${esc(url)}" target="_blank" rel="noopener">Open</a>
+     </div>`;
+  const copy = box.querySelector('#snCopy');
+  copy.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(url); }
+    catch { box.querySelector('#snUrl').select(); }
+    copy.textContent = 'Copied';
+    setTimeout(() => { copy.textContent = 'Copy link'; }, 1700);
+  });
 }
 
 /* ── the audit report body ──
@@ -837,7 +871,10 @@ function printCoverHtml(d, author, savedAt){
     <div class="pmeta">
       Prepared${author && author.name ? ` by <b>${esc(author.name)}</b>` : ''}${
         author && author.title ? `, ${esc(author.title)}` : ''} on ${esc(when)}${
-        author && author.email ? `<br>${esc(author.email)}` : ''}<br>
+        author && author.email ? `<br>${esc(author.email)}` : ''}${
+        author && author.phone ? ` &middot; ${esc(author.phone)}` : ''}${
+        author && /^https?:\/\//i.test((author.booking || '').trim())
+          ? `<br>Book a time: ${esc(author.booking.trim())}` : ''}<br>
       Independent review. Not a GoDaddy product, offer or endorsement.
     </div>
     <div style="clear:both"></div>
@@ -884,6 +921,37 @@ function urgentItem(audit){
   return null;
 }
 
+/* Turns the plain draft into HTML so the call-to-action is a real
+   hyperlink when pasted into Gmail or Outlook, rather than a bare URL. */
+function emailHtml(plain){
+  const esc2 = t => String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const link = t => t.replace(/(https?:\/\/[^\s<]+)/g,
+    '<a href="$1" style="color:#0a7d72">$1</a>');
+  const out = [];
+  let list = null;
+  const flush = () => { if (list){ out.push('<ul style="margin:0 0 14px;padding-left:20px">'
+    + list.join('') + '</ul>'); list = null; } };
+
+  plain.split('\n').forEach(raw => {
+    const cta = raw.match(/^@@CTA@@(.*?)\|(.*)$/);
+    if (cta){
+      flush();
+      out.push(`<p style="margin:0 0 16px"><a href="${esc2(cta[2])}" `
+        + `style="background:#111;color:#fff;text-decoration:none;font-weight:700;`
+        + `padding:11px 22px;border-radius:999px;display:inline-block">${esc2(cta[1])}</a></p>`);
+      return;
+    }
+    const li = raw.match(/^\s{2}-\s(.*)$/);
+    if (li){ (list ||= []).push(`<li style="margin:0 0 5px">${link(esc2(li[1]))}</li>`); return; }
+    flush();
+    if (!raw.trim()) return;
+    out.push(`<p style="margin:0 0 14px">${link(esc2(raw))}</p>`);
+  });
+  flush();
+  return `<div style="font:15px/1.6 -apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#1a1a1a">`
+    + out.join('') + '</div>';
+}
+
 function buildEmail(opts){
   const { audit, ids, quote, author, scenario, tone, length, customer, link, opts: flags } = opts;
   const f = flags || {};
@@ -892,55 +960,72 @@ function buildEmail(opts){
                         catch { return 'your website'; } })();
   const who = (customer || '').trim();
   const sc = scenario || 'call', tn = tone || 'warm', ln = length || 'standard';
+  const bk = (() => { const v = (author.booking || '').trim();
+    if (!v) return ''; return /^https?:\/\//i.test(v) ? v : 'https://' + v; })();
 
   const greet = tn === 'formal'
     ? (who ? `Dear ${who},` : 'Hello,')
     : (who ? `Hi ${who},` : 'Hi there,');
 
-  const SUBJECTS = {
-    call: { warm:`Website review for ${host}, and what we discussed`,
-            direct:`${host}: the review and next steps`,
-            formal:`Website review and recommendations for ${host}` },
-    vm:   { warm:`Tried you today, here is that website review for ${host}`,
-            direct:`${host}: website review attached`,
-            formal:`Website review for ${host}, following my call` },
-    cold: { warm:`A few things I noticed on ${host}`,
-            direct:`${host}: three things worth fixing`,
-            formal:`Website review for ${host}` },
-    nosite: { warm:`${host}: getting you found online`,
-              direct:`${host} has no website. Here is what that costs.`,
-              formal:`Website proposal for ${host}` },
-    bump: { warm:`Following up on the review for ${host}`,
-            direct:`${host}: still worth a look?`,
-            formal:`Further to my previous message regarding ${host}` }
-  };
+  /* Subject lines. Short beats clever: inbox previews cut around 45
+     characters on a phone, and anything that reads like a campaign gets
+     skimmed past. Three options, most specific first. */
+  const findings = (audit.score && audit.score.findings) || [];
+  const crit = findings.filter(x => x.severity === 'critical');
+  const headline = (crit[0] || findings[0] || {}).label || '';
+  const short = headline ? headline.replace(/\.$/, '').toLowerCase() : '';
 
+  const subjectsFor = () => {
+    const S = {
+      call: [`${host}: what we went through`, `The review for ${host}`, 'Following our call today'],
+      vm:   [`Tried you today, ${host} review inside`, `${host}: I had a look`, 'Missed you earlier'],
+      cold: [short ? `${host}: ${short}` : `A few things on ${host}`,
+             `Noticed on ${host}`, `Had a look at ${host}`],
+      nosite: [`Nobody can find ${host} yet`, `${host}: getting you found`, 'About your online listing'],
+      bump: [`Still worth a look, ${host}?`, 'Bumping this up', `${host}: did this reach you?`]
+    };
+    const list = (S[sc] || S.call).slice();
+    if (tn === 'formal'){
+      const F = { call:`Website review for ${host}`, vm:`Website review for ${host}`,
+                  cold:`Website review for ${host}`, nosite:`Website proposal for ${host}`,
+                  bump:`Further to my message regarding ${host}` };
+      list.unshift(F[sc] || F.call);
+    }
+    return [...new Set(list)].slice(0, 3);
+  };
+  const subjects = subjectsFor();
+
+  /* The opener is the inbox preview text, so it carries the specific
+     thing rather than a pleasantry. */
   const OPENERS = {
     call: {
-      warm:'Thanks for your time today. As promised, here is the website review we went through, along with the options I mentioned.',
-      direct:'Following up on our call. The review is attached and the items we discussed are below.',
-      formal:'Thank you for your time today. Please find below a summary of the website review we discussed, together with the recommendations arising from it.' },
+      warm:'Thanks for your time today. Here is the review we went through, with the options I mentioned.',
+      direct:'Following up on our call. Review attached, and what we discussed is below.',
+      formal:'Thank you for your time today. Please find below a summary of the review we discussed.' },
     vm: {
-      warm:`I tried you earlier and left a voicemail. In the meantime I ran a review of ${host} so there is something concrete to look at when we speak.`,
-      direct:`I called earlier and left a message. I have run a review of ${host} in the meantime, summary below.`,
-      formal:`I attempted to reach you by telephone earlier today. In the interim I have completed a review of ${host}, summarised below.` },
+      warm:`I tried you earlier and left a message. In the meantime I ran a review of ${host}, so there is something concrete to look at when we speak.`,
+      direct:`I called earlier. I have run a review of ${host} in the meantime, summary below.`,
+      formal:`I attempted to reach you by telephone earlier. In the interim I have completed a review of ${host}.` },
     cold: {
-      warm:`I work with business owners on their websites and how they show up online, and I ran a review of ${host} before reaching out. A few things stood out that seemed worth passing on.`,
-      direct:`I ran a review of ${host} and found a few things that are costing you visibility. Summary below, no obligation.`,
-      formal:`I am writing having completed a review of ${host}. The findings below may be of interest to you.` },
+      warm: short
+        ? `I ran a review of ${host} before getting in touch, and the thing that stood out was ${short}. A couple of others below.`
+        : `I ran a review of ${host} before getting in touch. A few things stood out that seemed worth passing on.`,
+      direct: short
+        ? `${short} on ${host}. That one is costing you, and there are a couple more below.`
+        : `I ran a review of ${host}. A few things are costing you visibility. Summary below.`,
+      formal:`I am writing having completed a review of ${host}. The findings below may be of interest.` },
     nosite: {
-      warm:'I had a look for your business online and could not find a website, which is the main thing I wanted to talk to you about. Most people check a business out before they call, and right now there is nothing for them to find.',
-      direct:'You do not have a website. People check before they call, and with nothing to find they call whoever does have one. Below is what it would take to change that.',
-      formal:'I have reviewed your current online presence and note that no website is presently published. The following sets out the implications and the options available.' },
+      warm:'I looked for your business online and could not find a website. Most people check before they call, and right now there is nothing for them to find.',
+      direct:'You do not have a website. People check before they call, and with nothing to find they call whoever does.',
+      formal:'I have reviewed your current online presence and note that no website is presently published.' },
     bump: {
-      warm:'I know things get busy, so I wanted to put this back in front of you in case it got buried.',
-      direct:'Circling back on this in case it got lost.',
+      warm:'I know things get busy, so I am putting this back in front of you in case it got buried.',
+      direct:'Circling back in case this got lost.',
       formal:'Further to my previous correspondence, I wanted to ensure the review below reached you.' }
   };
 
   const parts = [greet, ''];
 
-  // Lead with the deadline when there is one and they want it up front.
   const urgent = urgentItem(audit);
   if (f.lead && urgent){
     parts.push(tn === 'formal'
@@ -950,23 +1035,18 @@ function buildEmail(opts){
 
   parts.push(OPENERS[sc][tn] || OPENERS.call.warm, '');
 
-  // Findings
-  if (f.findings !== false && ln !== 'brief'){
-    const crit = (audit.score.findings || []).filter(x => x.severity === 'critical');
-    const top  = (crit.length ? crit : (audit.score.findings || [])).slice(0, ln === 'detailed' ? 3 : 2);
-    if (top.length){
+  if (f.findings !== false){
+    const pool = crit.length ? crit : findings;
+    const top = pool.slice(0, ln === 'detailed' ? 3 : ln === 'brief' ? 1 : 2);
+    if (top.length && ln === 'brief'){
+      parts.push(`The main one: ${top[0].label.toLowerCase()}.`, '');
+    } else if (top.length){
       parts.push(tn === 'formal' ? 'Principal findings:' : 'What stood out:');
-      top.forEach(x => parts.push(`  - ${x.label}. ${x.detail}`));
+      top.forEach(x => parts.push(`  - ${x.label}. ${ln === 'detailed' ? x.detail : ''}`.trimEnd()));
       parts.push('');
-    }
-  } else if (f.findings !== false && ln === 'brief'){
-    const crit = (audit.score.findings || []).filter(x => x.severity === 'critical').slice(0, 2);
-    if (crit.length){
-      parts.push(`Two things stood out: ${crit.map(x => x.label.toLowerCase()).join(', and ')}.`, '');
     }
   }
 
-  // Recommendations
   const chosen = PRODUCTS.filter(p => (ids || []).includes(p.id));
   if (chosen.length || (q.customs || []).length){
     parts.push(tn === 'formal' ? 'Recommendations:' : 'What I would suggest:');
@@ -978,7 +1058,7 @@ function buildEmail(opts){
         const each = count > 1 && amount !== null
           ? `${count} ${plural(unit || 'item', count)} at ${money(amount)} each = ${money(amount * count)}`
           : rawPrice;
-        cost = `  ${each}${term ? ` (${term})` : ''}`;
+        cost = `  ${each}${term ? ` (${termPhrase(term)})` : ''}`;
       }
       const desc = ln === 'brief' ? '' : (blurb ? ': ' + (ln === 'detailed' ? blurb : firstSentence(blurb)) : '');
       return `  - ${name}${desc}${cost}`;
@@ -997,23 +1077,29 @@ function buildEmail(opts){
     parts.push('');
   }
 
-  parts.push(link
-    ? `The full review is attached as a PDF, and you can also read it here: ${link}`
-    : 'The full review is attached as a PDF.');
-  parts.push('');
+  if (link) parts.push(`The full review is here: ${link}`, '');
+  else parts.push('The full review is attached as a PDF.', '');
 
-  // Three ways to respond, so there is no wrong answer.
-  const CTA_HEAD = { warm:'Whichever is easiest:', direct:'Next step, pick one:',
-                     formal:'Should you wish to discuss this further:' };
-  const cta = [CTA_HEAD[tn]];
-  const bk = (author.booking || '').trim();
-  if (bk) cta.push(`  - Book a time that suits you: ${/^https?:\/\//i.test(bk) ? bk : 'https://' + bk}`);
-  cta.push(tn === 'formal'
-    ? '  - Reply to this email with times convenient to you and I will arrange a call'
-    : '  - Reply to this email with a couple of times that work and I will set it up');
-  if ((author.phone || '').trim())
-    cta.push(`  - Or call me directly on ${author.phone.trim()}`);
-  parts.push(...cta, '');
+  /* One clear ask. Three options read as a menu and get no answer; a
+     single action with one fallback line gets a reply. */
+  if (f.cta !== false && bk){
+    parts.push('@@CTA@@' + (tn === 'formal' ? 'Arrange a time' : 'Book a call') + '|' + bk);
+    parts.push(tn === 'formal'
+      ? 'Alternatively, reply with times convenient to you and I will arrange it.'
+      : 'If none of those slots work, just reply with a couple of times and I will set it up.', '');
+  } else {
+    parts.push(tn === 'formal'
+      ? 'If helpful, reply with times convenient to you and I will arrange a call.'
+      : 'Reply with a couple of times that work and I will set up a call.', '');
+  }
+
+  /* A question at the end asks for the reply outright. */
+  if (tn !== 'formal' && ln !== 'detailed'){
+    parts.push(sc === 'bump'
+      ? 'Worth a conversation, or shall I leave it there?'
+      : (short ? `Is ${short} something you already knew about?`
+               : 'Is this something you are already looking at?'), '');
+  }
 
   const SIGNOFF = { warm:'Thanks,', direct:'', formal:'Kind regards,' };
   if (SIGNOFF[tn]) parts.push(SIGNOFF[tn]);
@@ -1025,11 +1111,13 @@ function buildEmail(opts){
   const anyPrice = f.pricing !== false &&
     (chosen.some(p => (prices[p.id] || '').trim()) || (q.customs || []).some(c => (c.price || '').trim()));
   parts.push('', anyPrice
-    ? 'Pricing above is indicative and is confirmed by GoDaddy at checkout. The attached review is an independent automated check, not a formal quote.'
-    : 'The attached review is an independent automated check, not a formal quote.');
+    ? 'Pricing above is indicative and is confirmed by GoDaddy at checkout. The review is an independent automated check, not a formal quote.'
+    : 'The review is an independent automated check, not a formal quote.');
 
-  return { subject: SUBJECTS[sc][tn] || SUBJECTS.call.warm,
-           body: parts.join('\n').replace(/\n{3,}/g, '\n\n') };
+  const raw = parts.join('\n').replace(/\n{3,}/g, '\n\n');
+  const body = raw.replace(/@@CTA@@(.*?)\|(.*)/g, (m, label, url) => `${label}: ${url}`);
+  return { subject: subjects[0], subjects, body, html: emailHtml(raw),
+           preview: (OPENERS[sc][tn] || '').slice(0, 100) };
 }
 
 function emailDraftHtml(audit){
@@ -1055,19 +1143,24 @@ function emailDraftHtml(audit){
       <div class="mtoggles">
         <label class="mtog"><input type="checkbox" id="tgFind" checked> Include what the scan found</label>
         <label class="mtog"><input type="checkbox" id="tgPrice" checked> Include pricing</label>
+        <label class="mtog"><input type="checkbox" id="tgCta" checked> Book-a-call button
+          <span class="utip" id="tgCtaTip"></span></label>
         ${urgent ? `<label class="mtog"><input type="checkbox" id="tgLead"> Lead with the deadline
           <span class="utip">${esc(urgent)}</span></label>` : ''}
       </div>
-      <label for="mSubj">Subject</label>
+      <label for="mSubj">Subject <span class="opt" id="mSubjLen"></span></label>
       <input type="text" id="mSubj">
+      <div class="msubjs" id="mSubjOpts"></div>
       <label for="mBody">Message <span class="opt" id="mWords"></span></label>
       <textarea id="mBody" rows="18" spellcheck="true"></textarea>
       <div class="mbtns">
-        <button type="button" id="mCopyAll">Copy subject and message</button>
-        <button type="button" class="ghost" id="mCopyBody">Copy message only</button>
+        <button type="button" id="mCopyRich">Copy with the button as a link</button>
+        <button type="button" class="ghost" id="mCopyAll">Copy as plain text</button>
+        <button type="button" class="ghost" id="mCopyBody">Message only</button>
         <button type="button" class="ghost" id="mOpen">Open in email app</button>
         <button type="button" class="ghost" id="mReset">Rewrite</button>
       </div>
+      <p class="mpreview" id="mPreview"></p>
       <p class="mnote" id="mNote">Attach the PDF yourself: use Save as PDF at the top of this report, then add it to the email.</p>
     </div>
   </div>`;

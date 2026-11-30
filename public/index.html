@@ -176,6 +176,9 @@ let lastPsi = null;
 let lastPlaces = null;
 let suggested = {};
 let picked = new Set();
+/* Products the guide has taken off on purpose. Without this, every
+   re-render put the scan's own suggestions straight back. */
+let dismissed = new Set();
 
 /* Every product that lands in the quote starts on the term it is normally
    sold on, so no line ever shows a blank term. */
@@ -188,6 +191,15 @@ let include = defaultInclude();
 let mail = { scenario:'call', tone:'warm', length:'standard',
   opts:{ findings:true, pricing:true, lead:false } };
 let mailEdited = false;
+let lastMailHtml = '';
+
+function subjLen(){
+  const el = $('#mSubj'), out = $('#mSubjLen');
+  if (!el || !out) return;
+  const n = el.value.length;
+  out.textContent = `${n} characters${n > 50 ? ', phones cut around 45' : ''}`;
+  out.classList.toggle('warn', n > 50);
+}
 let shareLink = '';
 let lastCrawl = null;
 
@@ -277,7 +289,8 @@ $('#pform').addEventListener('submit', async e => {
   $('#status').classList.add('on');
   $('#statusText').textContent = 'Checking domains and listings\u2026';
   lastAudit = null; lastPsi = null; lastPlaces = null; lastCrawl = null;
-  picked = new Set(); quote = { prices:{}, terms:{}, qty:{}, tier:{}, customs:[], intro:'', total:'' };
+  picked = new Set(); dismissed = new Set();
+  quote = { prices:{}, terms:{}, qty:{}, tier:{}, customs:[], intro:'', total:'' };
   shareLink = ''; mailEdited = false;
 
   try {
@@ -354,7 +367,7 @@ $('#form').addEventListener('submit', async e => {
   $('#report').classList.remove('on');
   $('#status').classList.add('on');
   lastAudit = null; lastPsi = null; lastPlaces = null; lastCrawl = null;
-  suggested = {}; picked = new Set();
+  suggested = {}; picked = new Set(); dismissed = new Set();
   quote = { prices:{}, terms:{}, qty:{}, customs:[], intro:'', total:'' };
   shareLink = ''; mailEdited = false;
 
@@ -461,7 +474,7 @@ function renderPitch(){
   const prevAuto = new Set((slot.dataset.autoIds || '').split(',').filter(Boolean));
   const manual = [...picked].filter(id => !prevAuto.has(id));
   slot.dataset.autoIds = [...auto].join(',');
-  picked = new Set([...auto, ...manual]);
+  picked = new Set([...auto, ...manual].filter(id => !dismissed.has(id)));
   seedTerms([...picked]);
 
   slot.innerHTML = pitchPanelHtml(suggested, picked, quote, include);
@@ -476,9 +489,10 @@ function wirePitch(slot){
   /* catalog rows toggle a product on and off the quote */
   slot.querySelectorAll('.prow').forEach(btn => btn.addEventListener('click', () => {
     const id = btn.dataset.id;
-    if (picked.has(id)) picked.delete(id);
+    if (picked.has(id)){ picked.delete(id); dismissed.add(id); }
     else {
       picked.add(id);
+      dismissed.delete(id);
       seedTerms([id]);
     }
     renderPitch();
@@ -565,7 +579,8 @@ function wirePitch(slot){
       renderQuote();
     });
     row.querySelector('.pl-rm').addEventListener('click', () => {
-      if (isCustom) quote.customs.splice(+ci, 1); else picked.delete(id);
+      if (isCustom) quote.customs.splice(+ci, 1);
+      else { picked.delete(id); dismissed.add(id); }
       renderPitch();
     });
   });
@@ -678,7 +693,7 @@ function mountMail(){
     }));
   });
 
-  [['tgFind','findings'],['tgPrice','pricing'],['tgLead','lead']].forEach(([id,key]) => {
+  [['tgFind','findings'],['tgPrice','pricing'],['tgLead','lead'],['tgCta','cta']].forEach(([id,key]) => {
     const el = $('#' + id);
     if (!el) return;
     el.addEventListener('change', () => {
@@ -691,7 +706,17 @@ function mountMail(){
   $('#mCust').addEventListener('input', () => { mailEdited = false; refreshMail(); });
 
   // once they type in the draft, stop overwriting their words
-  $('#mSubj').addEventListener('input', () => { mailEdited = true; });
+  $('#mSubj').addEventListener('input', () => { mailEdited = true; subjLen(); });
+
+  // pick one of the generated subjects without rewriting the draft
+  const sopts = $('#mSubjOpts');
+  if (sopts) sopts.addEventListener('click', e => {
+    const b = e.target.closest('button[data-subj]');
+    if (!b) return;
+    $('#mSubj').value = b.dataset.subj;
+    sopts.querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b));
+    subjLen();
+  });
   $('#mBody').addEventListener('input', () => { mailEdited = true; countWords(); });
   $('#mReset').addEventListener('click', () => { mailEdited = false; refreshMail(); });
 
@@ -703,6 +728,27 @@ function mountMail(){
     try { await navigator.clipboard.writeText(text); flash(btn, 'Copied'); }
     catch { flash(btn, 'Copy failed'); }
   };
+  /* Copies HTML as well as text, so the call-to-action pastes into Gmail
+     or Outlook as a real button rather than a bare URL. */
+  const copyRich = async (btn) => {
+    const text = $('#mBody').value;
+    const html = mailEdited || !lastMailHtml ? emailHtml(text) : lastMailHtml;
+    try {
+      if (window.ClipboardItem && navigator.clipboard.write){
+        await navigator.clipboard.write([new ClipboardItem({
+          'text/html':  new Blob([html], { type:'text/html' }),
+          'text/plain': new Blob([text], { type:'text/plain' })
+        })]);
+        flash(btn, 'Copied, paste into your email');
+      } else {
+        await navigator.clipboard.writeText(text);
+        flash(btn, 'Copied as plain text');
+      }
+    } catch { flash(btn, 'Copy failed'); }
+  };
+  const rich = $('#mCopyRich');
+  if (rich) rich.addEventListener('click', e => copyRich(e.target.closest('button')));
+
   $('#mCopyAll').addEventListener('click', e =>
     copy('Subject: ' + $('#mSubj').value + '\n\n' + $('#mBody').value, e.target));
   $('#mCopyBody').addEventListener('click', e => copy($('#mBody').value, e.target));
@@ -738,6 +784,23 @@ function refreshMail(){
     opts:mail.opts, customer:cust, link:shareLink });
   if ($('#mSubj')) $('#mSubj').value = out.subject;
   if ($('#mBody')) $('#mBody').value = out.body;
+  lastMailHtml = out.html;
+
+  // the alternatives, so a subject can be swapped without a rewrite
+  const opts = $('#mSubjOpts');
+  if (opts) opts.innerHTML = (out.subjects || []).map((t, i) =>
+    `<button type="button" data-subj="${esc(t)}"${i === 0 ? ' class="sel"' : ''}>${esc(t)}
+       <span>${t.length}</span></button>`).join('');
+
+  const tip = $('#tgCtaTip');
+  if (tip) tip.textContent = (author.booking || '').trim()
+    ? 'links to your scheduling page' : 'add a scheduling link at sign-in to use this';
+  const cb = $('#tgCta');
+  if (cb) cb.disabled = !(author.booking || '').trim();
+
+  const prev = $('#mPreview');
+  if (prev) prev.textContent = 'Inbox preview: ' + (out.preview || '').trim();
+  subjLen();
   countWords();
 }
 

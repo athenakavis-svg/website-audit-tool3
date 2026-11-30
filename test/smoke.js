@@ -191,6 +191,28 @@ const check = (name, ok, extra) => {
       } else check('excluding a section marks it, does not delete it', false, 'no toggle');
     }
 
+    { // unticking a scan suggestion has to stick across the re-render
+      const on = d.querySelector('#pCat .prow.on');
+      if (on){
+        const id = on.dataset.id;
+        on.dispatchEvent(new w.MouseEvent('click', { bubbles:true }));
+        const after = d.querySelector(`#pCat .prow[data-id="${id}"]`);
+        check('unticking a suggested product sticks', after && !after.classList.contains('on'));
+        check('and its quote line goes', !d.querySelector(`.pline[data-id="${id}"]`));
+        after.dispatchEvent(new w.MouseEvent('click', { bubbles:true }));
+        check('and it can be ticked back on',
+          d.querySelector(`#pCat .prow[data-id="${id}"]`).classList.contains('on'));
+      } else check('unticking a suggested product sticks', false, 'nothing was suggested');
+    }
+
+    { const line = d.querySelector('.pline:not([data-custom])');
+      if (line){
+        const id = line.dataset.id;
+        line.querySelector('.pl-rm').dispatchEvent(new w.MouseEvent('click', { bubbles:true }));
+        check('Remove takes the line off the quote', !d.querySelector(`.pline[data-id="${id}"]`));
+      } else check('Remove takes the line off the quote', false, 'no product line');
+    }
+
     check('tier picker shown for Microsoft 365', !!d.querySelector('.pline[data-id="m365"] .pl-tier'));
 
     { const btn = d.getElementById('pAddCustom');
