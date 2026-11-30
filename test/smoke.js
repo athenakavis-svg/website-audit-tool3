@@ -22,11 +22,15 @@ const prospect = { checkedAt:new Date().toISOString(), name:"Joe's Plumbing", ci
   anyAvailable:true, note:null };
 
 function page(name){
+  // Replacement must be a FUNCTION: app.js and the stylesheet contain $' and $&,
+  // which String.replace would interpret as substitution patterns and corrupt.
+  const app = fs.readFileSync(path.join(PUB, 'app.js'), 'utf8');
+  const css = fs.readFileSync(path.join(PUB, 'styles.css'), 'utf8');
   return fs.readFileSync(path.join(PUB, name), 'utf8')
     // a dummy key so the PageSpeed path runs; the stub intercepts the call
-    .replace('<script src="/config.js"></script>', '<script>window.PSI_KEY="TEST_KEY";</script>')
-    .replace('<script src="/app.js"></script>',    '<script>' + fs.readFileSync(path.join(PUB,'app.js'),'utf8')    + '</script>')
-    .replace('<link rel="stylesheet" href="/styles.css">', '<style>' + fs.readFileSync(path.join(PUB,'styles.css'),'utf8') + '</style>');
+    .replace('<script src="/config.js"></script>', () => '<script>window.PSI_KEY="TEST_KEY";</script>')
+    .replace('<script src="/app.js"></script>',    () => '<script>' + app + '</script>')
+    .replace('<link rel="stylesheet" href="/styles.css">', () => '<style>' + css + '</style>');
 }
 
 function stubFetch(){
@@ -106,6 +110,9 @@ const check = (name, ok, extra) => {
     check('pitch panel built', !!d.getElementById('pitchCount'));
     check('quote rendered', !!d.querySelector('.quote, #quoteSlot'));
     check('email composer built', !!d.getElementById('mBody'));
+    if (process.env.DEBUG_IDS) console.log('        ids in #report:',
+      [...d.querySelectorAll('#report [id]')].map(e=>e.id).join(',') || '(none)',
+      '| data-sec:', [...d.querySelectorAll('#report [data-sec]')].map(e=>e.dataset.sec).join(','));
     if (!d.querySelector('.vgauges')){
       const ps = d.getElementById('psiSlot');
       console.log('        psiSlot was:', ps ? JSON.stringify(ps.textContent.trim().slice(0,150)) : 'NO #psiSlot');
@@ -117,6 +124,56 @@ const check = (name, ok, extra) => {
     const cb = d.querySelector('.pchk');
     if (cb){ cb.checked = !cb.checked; cb.dispatchEvent(new w.Event('change')); }
     await wait(150);
+    /* the rebuilt panel: search, quantities, custom lines, section toggles */
+    { const search = d.getElementById('pSearch');
+      search.value = 'zzzzznomatch';
+      search.dispatchEvent(new w.Event('input', { bubbles:true }));
+      check('search filters the catalog',
+        d.getElementById('pCat').classList.contains('empty') ||
+        [...d.querySelectorAll('#pCat .prow')].every(r => r.hidden));
+      search.value = 'email';
+      search.dispatchEvent(new w.Event('input', { bubbles:true }));
+      check('search finds the email products',
+        [...d.querySelectorAll('#pCat .prow')].some(r => !r.hidden));
+      search.value = '';
+      search.dispatchEvent(new w.Event('input', { bubbles:true }));
+    }
+
+    { const row = d.querySelector('#pCat .prow:not(.on)');
+      if (row) row.dispatchEvent(new w.MouseEvent('click', { bubbles:true }));
+      check('a catalog row adds a quote line', !!d.querySelector('.pline'));
+      const qty = d.querySelector('.pline .pl-qty');
+      const price = d.querySelector('.pline .pl-price');
+      if (qty && price){
+        price.value = '9.99';
+        price.dispatchEvent(new w.Event('input', { bubbles:true }));
+        qty.value = '3';
+        qty.dispatchEvent(new w.Event('input', { bubbles:true }));
+        const tot = d.querySelector('.pline .pl-tot');
+        check('quantity multiplies the line total',
+          !!tot && tot.textContent.includes('29.97'), tot && tot.textContent);
+        check('running total shown',
+          d.getElementById('ptotals').textContent.includes('29.97'),
+          d.getElementById('ptotals').textContent.trim());
+      } else check('quantity multiplies the line total', false, 'no qty/price field');
+    }
+
+    { const cb = d.querySelector('.sectog input[value="speed"]');
+      if (cb){
+        cb.checked = false;
+        cb.dispatchEvent(new w.Event('change', { bubbles:true }));
+        const block = d.querySelector('[data-sec="speed"]');
+        check('excluding a section marks it, does not delete it',
+          !!block && block.classList.contains('excluded'));
+        cb.checked = true;
+        cb.dispatchEvent(new w.Event('change', { bubbles:true }));
+        check('re-including clears the mark',
+          !d.querySelector('[data-sec="speed"]').classList.contains('excluded'));
+      } else check('excluding a section marks it, does not delete it', false, 'no toggle');
+    }
+
+    check('report link box is in the sidebar', !!d.getElementById('snShare'));
+
     check('ticking a product does not throw', errors.length === 0, errors.join('; ')); }
 
   /* 4. the no-website path */

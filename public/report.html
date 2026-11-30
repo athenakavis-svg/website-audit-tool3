@@ -72,6 +72,7 @@ function fail(msg){
     if (rec.error){ fail(rec.error); return; }
 
     const d = rec.audit;
+    const inc = rec.include || defaultInclude();
     const host = new URL(d.finalUrl).hostname;
 
     $('#report').innerHTML =
@@ -86,15 +87,15 @@ function fail(msg){
       '</div>' +
       bylineHtml(rec.author, rec.savedAt) +
       (rec.prospect ? prospectHtml(rec.prospect, rec.places, false) : '') +
-      complianceHtml(d, false) +
-      quoteHtml(rec.products || [], rec.quote, rec.author) +
-      recommendedHtml(rec.products || [], rec.author) +
-      (d.noSite ? '' : fitHtml(d, rec.psi, rec.places, rec.author)) +
-      (d.noSite ? '' : auditHtml(d)) +
-      (d.noSite && !rec.places ? '' : marketingHtml(d, rec.places)) +
-      (d.noSite ? '' : seoDetailHtml(d, rec.crawl)) +
-      (d.noSite ? '' : infraHtml(d)) +
-      psiHtml(rec.psi) +
+      (inc.healthcare ? complianceHtml(d, false) : '') +
+      (inc.quote ? quoteHtml(rec.products || [], rec.quote, rec.author) : '') +
+      (inc.recommended ? recommendedHtml(rec.products || [], rec.author) : '') +
+      (d.noSite || !inc.fit ? '' : fitHtml(d, rec.psi, rec.places, rec.author)) +
+      (d.noSite ? '' : auditHtml(d, inc)) +
+      ((d.noSite && !rec.places) || !inc.marketing ? '' : marketingHtml(d, rec.places)) +
+      (d.noSite || !inc.seo ? '' : seoDetailHtml(d, rec.crawl)) +
+      (d.noSite || !inc.setup ? '' : infraHtml(d)) +
+      (inc.speed ? psiHtml(rec.psi) : '') +
       disclaimerHtml(!!(rec.quote && Object.keys(rec.quote.prices || {}).length)) +
       printFootHtml();
 

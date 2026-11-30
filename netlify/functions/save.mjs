@@ -41,7 +41,7 @@ export default async (req) => {
   try { body = JSON.parse(raw || '{}'); }
   catch { return json(400, { error: 'Could not read the report data.' }); }
 
-  const { audit, psi, places, crawl, prospect, products, quote, mode, author } = body;
+  const { audit, psi, places, crawl, prospect, products, quote, include, mode, author } = body;
   if (!audit || !audit.score || !audit.finalUrl)
     return json(400, { error: 'No report data to save.' });
 
@@ -63,6 +63,10 @@ export default async (req) => {
     prospect: prospect && typeof prospect === 'object' ? prospect : null,
     products: Array.isArray(products) ? products.filter(x => typeof x === 'string').slice(0, 30) : [],
     mode: mode === 'proposal' ? 'proposal' : 'report',
+    include: include && typeof include === 'object'
+      ? Object.fromEntries(Object.entries(include).slice(0, 24)
+          .map(([k,v]) => [String(k).slice(0,30), !!v]))
+      : null,
     quote: quote && typeof quote === 'object' ? {
       prices: Object.fromEntries(Object.entries(quote.prices || {})
         .filter(([k,v]) => typeof v === 'string' && v.trim()).slice(0, 30)
@@ -70,6 +74,16 @@ export default async (req) => {
       terms: Object.fromEntries(Object.entries(quote.terms || {})
         .filter(([k,v]) => typeof v === 'string' && v.trim()).slice(0, 30)
         .map(([k,v]) => [String(k).slice(0,40), String(v).slice(0,40)])),
+      qty: Object.fromEntries(Object.entries(quote.qty || {}).slice(0, 30)
+        .map(([k,v]) => [String(k).slice(0,40), Math.max(1, Math.min(9999, parseInt(v,10) || 1))])),
+      customs: Array.isArray(quote.customs) ? quote.customs.slice(0, 15).map(c => ({
+        name:  String(c.name  || '').slice(0, 80),
+        blurb: String(c.blurb || '').slice(0, 300),
+        price: String(c.price || '').slice(0, 60),
+        term:  String(c.term  || '').slice(0, 40),
+        unit:  String(c.unit  || 'item').slice(0, 24),
+        qty:   Math.max(1, Math.min(9999, parseInt(c.qty,10) || 1))
+      })) : [],
       intro: String(quote.intro || '').slice(0, 600),
       total: String(quote.total || '').slice(0, 80)
     } : null

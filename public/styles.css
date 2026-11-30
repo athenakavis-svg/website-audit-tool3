@@ -362,24 +362,79 @@ details.disclaimer > summary:focus-visible{outline:2px solid var(--mint-deep);ou
 .wdsline a{color:var(--mint-ink);font-weight:600;text-decoration:underline;margin-left:4px}
 
 /* ── Pitch panel (guide only, never printed) ── */
-.pitch{margin-top:22px;border:2px solid var(--ink);border-radius:12px;overflow:hidden;background:var(--card)}
+.pitch{margin-top:22px;border:1px solid var(--ink);border-radius:var(--r);overflow:hidden;background:var(--card)}
 .pitch > header{background:var(--ink);color:#fff;padding:15px 20px;display:flex;
   justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
 .pitch > header h3{font-size:1.05rem;font-weight:700}
 .pitch > header p{font-size:.83rem;color:#aeb6ba;margin-top:3px}
-.pcount{font-size:.8rem;color:#aeb6ba;white-space:nowrap}
-.pcount b{color:var(--mint);font-size:1.5rem;font-weight:800;display:block;line-height:1}
-.pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:2px 24px;padding:14px 20px 16px}
-.pgroup h5{font-size:.74rem;font-weight:700;color:var(--muted);letter-spacing:.04em;
-  padding:10px 0 5px;border-bottom:1px solid var(--rule-soft);margin-bottom:4px}
-.pitem{display:flex;align-items:baseline;gap:9px;padding:7px 6px;border-radius:6px;cursor:pointer;flex-wrap:wrap}
-.pitem:hover{background:var(--paper)}
-.pitem input{margin:0;accent-color:var(--mint-deep);width:16px;height:16px;flex:none;position:relative;top:2px}
-.pname{font-size:.91rem;font-weight:500}
-.pitem.sug .pname{font-weight:700}
-.pwhy{flex-basis:100%;font-size:.78rem;color:var(--crit);padding-left:25px;line-height:1.4}
-.pitch > footer{background:var(--paper);border-top:1px solid var(--rule-soft);
-  padding:11px 20px;font-size:.79rem;color:var(--muted)}
+.pcount{font-size:.78rem;color:#aeb6ba;white-space:nowrap;text-align:right}
+.pcount b{color:var(--mint);font-size:1.45rem;font-weight:800;display:block;line-height:1}
+
+/* the quote lines, written as a sentence with blanks */
+.plines{padding:14px 20px 4px}
+.plempty{font-size:.86rem;color:var(--muted);padding:6px 0 10px}
+.pline{padding:10px 0;border-bottom:1px solid var(--surface-2)}
+.pl-name{font-weight:700;font-size:.93rem;margin-bottom:5px}
+.pl-fields{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:.85rem;color:var(--ink-3)}
+.pl-lbl{color:var(--muted)}
+.pl-qty{width:46px;text-align:center}
+.pl-price{width:96px}
+.pl-fields input,.pl-fields select{padding:6px 8px;font:inherit;font-size:.84rem;
+  border:1px solid var(--rule);border-radius:6px;background:var(--paper);color:var(--ink)}
+.pl-fields input:focus,.pl-fields select:focus{outline:none;border-color:var(--mint-deep);background:#fff}
+.pl-unit{min-width:62px}
+.pl-tot{margin-left:auto;font-weight:800;color:var(--mint-ink);font-variant-numeric:tabular-nums}
+.pl-rm{background:0;border:0;color:var(--muted);font-size:1.15rem;line-height:1;cursor:pointer;padding:0 2px}
+.pl-rm:hover{color:var(--crit)}
+.ptotals{display:flex;justify-content:flex-end;align-items:baseline;gap:9px;padding:11px 0 4px;
+  font-size:.9rem;border-top:1px solid var(--rule-soft);margin-top:4px;min-height:0}
+.ptotals:empty{display:none}
+.ptl{color:var(--muted);font-size:.8rem}
+.ptotals b{font-size:1rem;font-weight:800}
+.paddcustom{background:0;border:0;font:inherit;font-size:.84rem;color:var(--mint-ink);
+  text-decoration:underline;cursor:pointer;padding:9px 0 12px}
+
+/* search and the condensed catalog */
+.psearch{display:flex;gap:8px;padding:4px 20px 10px;border-top:1px solid var(--rule-soft)}
+.psearch input{flex:1;padding:9px 12px;font:inherit;font-size:.87rem;border:1px solid var(--rule);
+  border-radius:8px;background:var(--paper);color:var(--ink)}
+.psearch input:focus{outline:none;border-color:var(--mint-deep);background:#fff}
+.pshow{font:inherit;font-size:.8rem;font-weight:600;background:#fff;border:1px solid var(--rule);
+  border-radius:8px;padding:0 13px;cursor:pointer;color:var(--ink-3);white-space:nowrap}
+.pshow:hover{border-color:var(--mint-deep);color:var(--mint-ink)}
+
+.pcat{padding:0 12px 10px;max-height:290px;overflow-y:auto}
+.pcat.empty::after{content:'Nothing matches that search.';display:block;
+  font-size:.85rem;color:var(--muted);padding:12px 8px}
+.prow{display:flex;align-items:baseline;gap:9px;width:100%;text-align:left;background:0;border:0;
+  font:inherit;cursor:pointer;padding:8px;border-radius:7px;flex-wrap:wrap}
+.prow:hover{background:var(--paper)}
+.prow[hidden]{display:none}
+.pr-tick{width:15px;height:15px;border:1.5px solid var(--rule);border-radius:4px;flex:none;
+  position:relative;top:2px}
+.prow.on .pr-tick{background:var(--ink);border-color:var(--ink)}
+.prow.on .pr-tick::after{content:'';position:absolute;left:4px;top:1px;width:4px;height:8px;
+  border:solid var(--mint);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.pr-main{flex:1;display:flex;align-items:baseline;gap:8px;min-width:0}
+.pr-name{font-size:.89rem;font-weight:600}
+.prow.sug .pr-name{font-weight:700}
+.pr-cat{font-size:.72rem;color:var(--muted)}
+.pr-why{flex-basis:100%;font-size:.77rem;color:var(--crit);padding-left:24px;line-height:1.4}
+
+/* which blocks the customer sees */
+.psections{border-top:1px solid var(--rule-soft);border-bottom:1px solid var(--rule-soft)}
+.psections > summary{cursor:pointer;padding:13px 20px;font-size:.87rem;font-weight:700;
+  list-style:none;display:flex;justify-content:space-between;align-items:center}
+.psections > summary::-webkit-details-marker{display:none}
+.psections > summary::after{content:'';width:8px;height:8px;border-right:2px solid var(--muted);
+  border-bottom:2px solid var(--muted);transform:rotate(45deg);margin-left:10px;margin-top:-4px}
+.psections[open] > summary::after{transform:rotate(-135deg);margin-top:2px}
+.secount{font-size:.76rem;font-weight:500;color:var(--muted);margin-left:auto;margin-right:6px}
+.secgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:2px 18px;padding:0 20px 8px}
+.sectog{display:flex;align-items:center;gap:8px;font-size:.85rem;color:var(--ink-3);
+  cursor:pointer;padding:5px 0}
+.sectog input{width:15px;height:15px;accent-color:var(--mint-deep);margin:0}
+.secnote{font-size:.78rem;color:var(--muted);padding:2px 20px 14px}
 
 /* ── Customer recommendations ── */
 .recs{margin-top:32px;border:1.5px solid var(--rule);border-radius:12px;overflow:hidden}
@@ -911,3 +966,78 @@ details.fold{border-bottom:1px solid var(--hair)}
    no-website form both render on load. */
 [hidden]{display:none !important}
 #pform:not([hidden]){display:block}
+
+/* ── sidebar navigation ──
+   Horizontal pills on narrow screens, a proper sidebar once there is room.
+   The report link lives at the top of it so it is reachable mid-call. */
+.sn-zone{display:none}
+.sn-share{display:none}
+
+@media (min-width:1180px){
+  body.has-sidebar main.wrap{max-width:1240px;padding-left:272px}
+  .secnav{position:fixed;top:84px;left:max(20px, calc(50% - 620px));width:224px;
+    background:none;border:0;padding:0;margin:0;backdrop-filter:none;-webkit-backdrop-filter:none;
+    max-height:calc(100vh - 110px);overflow-y:auto;scrollbar-width:thin}
+  .secnav-in{display:block;overflow:visible}
+  .secnav a{display:flex;align-items:baseline;gap:9px;padding:7px 11px;border-radius:8px;
+    font-size:.84rem;margin-bottom:1px;border:0}
+  .secnav a:hover{background:var(--surface);border:0}
+  .secnav a.cur{background:var(--ink);color:var(--mint)}
+  .secnav a .n{opacity:.45;font-size:.74rem;min-width:13px}
+  .sn-zone{display:block;font-size:.68rem;font-weight:700;color:var(--muted);
+    letter-spacing:.09em;text-transform:uppercase;padding:14px 11px 5px}
+  .sn-zone:first-child{padding-top:0}
+  .sn-share{display:block;background:var(--ink);border-radius:10px;padding:11px 12px 12px;margin-bottom:14px}
+  .sn-share[hidden]{display:none !important}
+  .sn-sl{display:block;font-size:.68rem;font-weight:700;color:var(--mint);
+    letter-spacing:.07em;text-transform:uppercase;margin-bottom:6px}
+  .sn-share input{width:100%;padding:7px 9px;font:inherit;font-size:.74rem;background:#1e2224;
+    border:1px solid #32383a;border-radius:6px;color:#fff;margin-bottom:6px}
+  .sn-share button{width:100%;font:inherit;font-size:.78rem;font-weight:700;background:var(--mint);
+    color:var(--ink);border:0;border-radius:6px;padding:7px;cursor:pointer}
+}
+@media (max-width:1179px){
+  .secnav .sn-share{display:none}
+}
+@media print{ body.has-sidebar main.wrap{padding-left:0;max-width:none} }
+
+/* ── PDF: tighter, calmer, built to be attached to an email ── */
+@media print{
+  html,body{font-size:10pt;line-height:1.45}
+  @page{ margin:15mm 14mm 15mm; }
+
+  .pcover{border-bottom:1.5pt solid #111;padding-bottom:11pt;margin-bottom:16pt}
+  .pcover .ptitle{font-size:17pt}
+  .pcover .psite{font-size:13pt;color:#111;margin-top:3pt}
+  .pscore{border:1.25pt solid #111;padding:8pt 14pt}
+  .pscore .pn{font-size:25pt}
+
+  /* one quiet rule per block instead of boxes inside boxes */
+  .fit,.recs,.mktg,.comp,.quote,.folds{border:0 !important;border-top:1.25pt solid #111 !important;
+    border-radius:0 !important;padding-top:4pt;margin-top:16pt}
+  .fit > header,.recs > header,.mktg > header,.comp > header,.quote > header{
+    background:none !important;border:0 !important;padding:0 0 6pt !important}
+  .fit > header h3,.recs > header h3,.mktg > header h3,.comp > header h3,.quote > header h3{font-size:12.5pt}
+  .recgrid,.qlines,.cbody,.items,.fitcard{padding-left:0 !important;padding-right:0 !important}
+
+  .meter{border:1pt solid #111 !important;border-radius:3pt;padding:11pt 13pt}
+  .qtotal{background:none !important;border-top:1.25pt solid #111;padding:9pt 0}
+  .qnote,.recnote,.fitnote,.climit{background:none !important;padding:7pt 0 0;font-size:8pt;color:#555}
+  .qline{padding:9pt 0}
+  .qqty{font-size:8.5pt;color:#555;margin-top:2pt}
+
+  /* a section heading should never be the last thing on a page */
+  h3,h4,.folds > h3,details.fold > summary{break-after:avoid-page;page-break-after:avoid}
+  .qline,.rec,.finding,.mopp,.gcard,.vg,.repbox,.crisk{break-inside:avoid;page-break-inside:avoid}
+
+  .disclaimer{border:0;border-top:1pt solid #999;border-radius:0;margin-top:18pt;padding:9pt 0 0}
+  .pfoot{border-top:0;margin-top:9pt;padding-top:0}
+  .secnav,.zone,.sharebar,.pitch,.mailer,.fbtn,.fbwrap{display:none !important}
+}
+
+/* a block the customer will not receive */
+.excluded{position:relative;opacity:.42}
+.excluded::before{content:'Not in the customer\'s copy';position:absolute;right:0;top:-9px;z-index:2;
+  font-size:.68rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;
+  background:var(--muted);color:#fff;border-radius:999px;padding:3px 10px;pointer-events:none}
+@media print{ .excluded{display:none !important} }

@@ -211,48 +211,76 @@ const ZONES = [
   { key:'evidence', label:'The evidence', has:['folds'] }
 ];
 
-function labelFor(el){
+/* data-sec is the reliable hook now that most blocks sit inside a slot div. */
+const SEC_LABELS = {
+  quote:'Proposal', recommended:'Recommended', score:'Score', fixfirst:'Fix first',
+  fit:'Where to start', marketing:'Marketing', healthcare:'Healthcare',
+  seo:'SEO detail', setup:'Setup', speed:'Speed', detail:'Detail'
+};
+
+function labelOne(el){
+  if (!el || !el.classList) return null;
   for (const [cls, label] of SECTION_LABELS) if (el.classList.contains(cls)) return label;
+  if (el.dataset && el.dataset.sec && SEC_LABELS[el.dataset.sec]) return SEC_LABELS[el.dataset.sec];
   if (el.classList.contains('folds')){
     const h = el.querySelector('h3');
     if (!h) return null;
     const t = h.textContent.trim();
-    // these headings are long; the nav needs two or three words
-    if (/full detail/i.test(t))        return 'Detail';
-    if (/search engine/i.test(t))      return 'SEO detail';
-    if (/put together/i.test(t))       return 'Setup';
+    if (/full detail/i.test(t))          return 'Detail';
+    if (/search engine/i.test(t))        return 'SEO detail';
+    if (/put together/i.test(t))         return 'Setup';
     if (/speed and experience/i.test(t)) return 'Speed';
     return t.split(/\s+/).slice(0,2).join(' ');
   }
   return null;
 }
 
-function zoneOf(el){
-  for (const z of ZONES) if (z.has.some(c => el.classList.contains(c))) return z;
+function labelFor(el){
+  const own = labelOne(el);
+  if (own) return own;
+  // most blocks now sit one level down inside a slot div
+  for (const child of (el.children || [])){
+    const l = labelOne(child);
+    if (l) return l;
+  }
   return null;
 }
 
-function buildSectionNav(reportEl){
+const SEC_ZONE = { quote:'act', recommended:'case', score:'case', fixfirst:'case',
+  fit:'case', marketing:'case', healthcare:'case', seo:'evidence', setup:'evidence',
+  speed:'evidence', detail:'evidence' };
+
+function zoneOf(el){
+  const test = node => {
+    if (!node || !node.classList) return null;
+    for (const z of ZONES) if (z.has.some(c => node.classList.contains(c))) return z;
+    const k = node.dataset && node.dataset.sec;
+    if (k && SEC_ZONE[k]) return ZONES.find(z => z.key === SEC_ZONE[k]) || null;
+    return null;
+  };
+  return test(el) || [...(el.children || [])].map(test).find(Boolean) || null;
+}
+
+function buildSectionNav(reportEl, shareUrl){
   if (!reportEl) return;
   const host = reportEl.parentNode;
-  const old = host.querySelector('.secnav');
-  if (old) old.remove();
-  host.querySelectorAll('.zone').forEach(z => z.remove());
+  host.querySelectorAll('.secnav, .zone').forEach(n => n.remove());
 
   const items = [];
-  let seenZone = null;
-  let n = 0;
+  let seenZone = null, n = 0;
 
   [...reportEl.children].forEach(el => {
     const label = labelFor(el);
     if (!label) return;
     n += 1;
-    const id = 'sec-' + n;
-    el.id = id;
+    // Never clobber an existing id: the async fills look their slots up by id
+    // (#psiSlot, #seoSlot, #fitSlot...) long after the nav is built.
+    const id = el.id || ('sec-' + n);
+    if (!el.id) el.id = id;
     el.classList.add('secblock');
-    items.push({ id, label });
-
     const z = zoneOf(el);
+    items.push({ id, label, zone: z ? z.label : '' });
+
     if (z && z.key !== seenZone){
       seenZone = z.key;
       const div = document.createElement('div');
@@ -264,19 +292,41 @@ function buildSectionNav(reportEl){
 
   if (items.length < 3) return;
 
+  // grouped by zone, so the sidebar reads as a map rather than a list
+  let html = '', lastZone = null;
+  items.forEach((it, i) => {
+    if (it.zone !== lastZone){
+      lastZone = it.zone;
+      html += `<span class="sn-zone">${esc(it.zone || 'More')}</span>`;
+    }
+    html += `<a href="#${it.id}" data-t="${it.id}"><span class="n">${i+1}</span>${esc(it.label)}</a>`;
+  });
+
   const nav = document.createElement('nav');
   nav.className = 'secnav on';
-  nav.innerHTML = `<div class="secnav-in">${items.map((it, i) =>
-    `<a href="#${it.id}" data-t="${it.id}"><span class="n">${i+1}</span>${esc(it.label)}</a>`).join('')}</div>`;
+  nav.innerHTML =
+    `<div class="sn-share" id="snShare"${shareUrl ? '' : ' hidden'}>
+       <span class="sn-sl">Report link</span>
+       <input type="text" id="snUrl" readonly value="${esc(shareUrl || '')}">
+       <button type="button" id="snCopy">Copy</button>
+     </div>
+     <div class="secnav-in">${html}</div>`;
   host.insertBefore(nav, reportEl);
+  document.body.classList.add('has-sidebar');
+
+  const copy = nav.querySelector('#snCopy');
+  if (copy) copy.addEventListener('click', async () => {
+    const v = nav.querySelector('#snUrl').value;
+    try { await navigator.clipboard.writeText(v); } catch { nav.querySelector('#snUrl').select(); }
+    copy.textContent = 'Copied';
+    setTimeout(() => { copy.textContent = 'Copy'; }, 1700);
+  });
 
   nav.querySelectorAll('a').forEach(a => a.addEventListener('click', e => {
     e.preventDefault();
-    const t = document.getElementById(a.dataset.t);
-    scrollToEl(t);
+    scrollToEl(document.getElementById(a.dataset.t));
   }));
 
-  // highlight whichever section is nearest the top of the viewport
   const links = new Map([...nav.querySelectorAll('a')].map(a => [a.dataset.t, a]));
   const mark = id => links.forEach((a, k) => a.classList.toggle('cur', k === id));
 
@@ -290,13 +340,27 @@ function buildSectionNav(reportEl){
         if (!best || en.boundingClientRect.top < best.boundingClientRect.top) best = en;
       });
       if (best) mark(best.target.id);
-    }, { rootMargin: '-120px 0px -60% 0px', threshold: 0 });
-    items.forEach(it => {
-      const el = document.getElementById(it.id);
-      if (el) io.observe(el);
-    });
+    }, { rootMargin: '-110px 0px -62% 0px', threshold: 0 });
+    items.forEach(it => { const el = document.getElementById(it.id); if (el) io.observe(el); });
   }
   mark(items[0].id);
+}
+
+/* The toggles say what the CUSTOMER gets. The guide still sees everything,
+   with the excluded blocks dimmed and labelled, and print drops them. */
+function applyIncludeMarks(root, inc){
+  if (!root) return;
+  root.querySelectorAll('[data-sec]').forEach(el => {
+    const key = el.dataset.sec;
+    const on = !inc || inc[key] !== false;
+    el.classList.toggle('excluded', !on);
+  });
+}
+
+/* Once a link exists it has to stay reachable without scrolling. */
+function showShareLink(url){
+  const box = document.getElementById('snShare');
+  if (box){ box.hidden = false; document.getElementById('snUrl').value = url; }
 }
 
 /* ── the audit report body ──
@@ -368,6 +432,7 @@ function auditHtml(d){
      </details>`;
 
   return `
+  <div data-sec="score">
   <div class="meter">
     <div class="meter-top">
       <div class="meter-score">${s.total}</div>
@@ -386,8 +451,11 @@ function auditHtml(d){
       note: glanceSay(b.area, b.score, b.max)
     })).join('')}
   </div>
+  </div>
 
-  ${takeaway}
+  <div data-sec="fixfirst">${takeaway}</div>
+
+  <div data-sec="detail">
 
   <div class="folds">
     <h3>The full detail</h3>
@@ -461,7 +529,7 @@ function auditHtml(d){
       ${posts}`, false)}
 
     ${domainHtml(d.domain)}
-  </div>`;
+  </div></div>`;
 }
 
 function domainHtml(dm){
@@ -502,21 +570,36 @@ function domainHtml(dm){
    benefit terms with no internal shorthand. Edit freely: adding an entry
    here puts it in the pitch panel automatically. */
 const PRODUCTS = [
-  { id:'wds', name:'Website Design Services', cat:'Websites',
+  { id:'wds-wp', name:'Website Design Services (WordPress)', cat:'Websites', unit:'build',
     url:'https://www.godaddy.com/websites/web-design',
-    blurb:'Designers and copywriters build the site for you, on WordPress or with Airo depending on what suits the business. Consultation, written content and on-page SEO are part of the build, and an existing site can be redesigned with its content carried over.',
+    blurb:'Designers and copywriters build the site for you on WordPress. Consultation, written content and on-page SEO are part of the build, and an existing site can be redesigned with its content carried over. The right choice when the business needs a store, custom pages or room to grow.',
     when:(d,psi)=>{
       const p=(d.platform&&d.platform.primary)||'';
-      if (d.platform&&d.platform.confident&&/websites \+ marketing|wix|squarespace|weebly|duda/i.test(p))
-        return `Site built on ${p}, not professionally designed`;
-      if (!d.ux.mobileReady) return 'No mobile viewport, will not scale on phones';
-      if (psi&&psi.scores&&psi.scores.performance!==null&&psi.scores.performance<40)
-        return `Mobile performance ${psi.scores.performance}/100`;
-      if (d.freshness.daysSinceAnyUpdate>730) return 'Site unchanged for 2+ years';
+      const wp=/wordpress/i.test(p);
+      const store=d.stack&&d.stack.hasStore;
+      if (wp) return 'Already on WordPress, so a rebuild stays on the same platform';
+      if (store) return 'Selling online, which needs the fuller WordPress build';
+      if ((d.seo&&d.seo.wordCount||0)>900) return 'Enough content that it needs the fuller build';
       return null;
     }},
 
-  { id:'wsm', name:'Websites + Marketing', cat:'Websites',
+  { id:'wds-airo', name:'Website Design Services (Airo)', cat:'Websites', unit:'build',
+    url:'https://www.godaddy.com/websites/web-design',
+    blurb:'Our team builds the site for you using Airo, which gets a professional site live quickly and keeps it simple to maintain afterwards. The right choice for a straightforward business site that does not need a store or custom features.',
+    when:(d,psi)=>{
+      const p=(d.platform&&d.platform.primary)||'';
+      if (/wordpress/i.test(p)) return null;
+      if (d.stack&&d.stack.hasStore) return null;
+      if (d.platform&&d.platform.confident&&/websites \+ marketing|wix|squarespace|weebly|duda/i.test(p))
+        return `On ${p} and built by the owner, so a professional build is the step up`;
+      if (!d.ux.mobileReady) return 'No mobile viewport, and a simple site is all this needs';
+      if (psi&&psi.scores&&psi.scores.performance!==null&&psi.scores.performance<40)
+        return `Mobile performance ${psi.scores.performance}/100 on a straightforward site`;
+      if (d.freshness.daysSinceAnyUpdate>730) return 'Unchanged for 2+ years and simple enough for a quick rebuild';
+      return null;
+    }},
+
+  { id:'wsm', name:'Websites + Marketing', cat:'Websites', unit:'site',
     url:'https://www.godaddy.com/websites/website-builder',
     blurb:'A guided website builder with booking, contact forms and marketing tools built in, so the site can be kept current without a developer.',
     when:(d)=>{
@@ -525,7 +608,7 @@ const PRODUCTS = [
       return null;
     }},
 
-  { id:'care', name:'Website Care', cat:'Websites',
+  { id:'care', name:'Website Care', cat:'Websites', unit:'site',
     url:'https://www.godaddy.com/help/whats-included-in-website-care-40136',
     blurb:'Request changes to the site and our team makes them for you: text and image updates, new pages, contact forms, seasonal refreshes and plugin maintenance.',
     when:(d)=>{
@@ -535,7 +618,7 @@ const PRODUCTS = [
       return null;
     }},
 
-  { id:'dms', name:'Digital Marketing Services', cat:'Marketing',
+  { id:'dms', name:'Digital Marketing Services', cat:'Marketing', unit:'month',
     url:'https://www.godaddy.com/online-marketing/digital-marketing-services',
     blurb:'A managed service covering social posting and paid campaigns, reputation management responding to reviews on Google, Facebook and Yelp, social profile cleanup and email marketing.',
     when:(d,psi,places)=>{
@@ -546,7 +629,7 @@ const PRODUCTS = [
       return null;
     }},
 
-  { id:'seo', name:'SEO Services', cat:'Marketing',
+  { id:'seo', name:'SEO Services', cat:'Marketing', unit:'month',
     url:'https://www.godaddy.com/online-marketing/seo-services',
     blurb:'An SEO team researches the right keywords for the business and its area, then works on the site and off it to improve where it appears in search, with regular reporting.',
     when:(d)=>{
@@ -557,7 +640,7 @@ const PRODUCTS = [
       return null;
     }},
 
-  { id:'m365', name:'Microsoft 365 Email', cat:'Email',
+  { id:'m365', name:'Microsoft 365 Email', cat:'Email', unit:'mailbox',
     url:'https://www.godaddy.com/email/professional-business-email',
     blurb:'Professional email at the business domain, with calendar, contacts and the Office apps, instead of a free personal address.',
     when:(d)=>{
@@ -574,7 +657,7 @@ const PRODUCTS = [
       return 'Email on an unidentified provider';
     }},
 
-  { id:'ssl', name:'SSL Certificate', cat:'Security',
+  { id:'ssl', name:'SSL Certificate', cat:'Security', unit:'certificate',
     url:'https://www.godaddy.com/web-security/ssl-certificate',
     blurb:'Encrypts the connection between the site and its visitors, and removes the "Not secure" warning browsers show without it.',
     when:(d)=>{
@@ -585,7 +668,7 @@ const PRODUCTS = [
       return null;
     }},
 
-  { id:'security', name:'Website Security', cat:'Security',
+  { id:'security', name:'Website Security', cat:'Security', unit:'site',
     url:'https://www.godaddy.com/web-security/website-security',
     blurb:'Monitors the site for malware, removes it if found, and puts a firewall in front of it to block attacks before they reach the site.',
     when:(d)=>{
@@ -594,12 +677,12 @@ const PRODUCTS = [
       return null;
     }},
 
-  { id:'backup', name:'Website Backup', cat:'Security',
+  { id:'backup', name:'Website Backup', cat:'Security', unit:'site',
     url:'https://www.godaddy.com/web-security/website-backup',
     blurb:'Takes a daily copy of the site so it can be restored quickly after a bad update, a hack or a hosting problem.',
     when:()=>null },
 
-  { id:'domainprot', name:'Domain Protection', cat:'Domains',
+  { id:'domainprot', name:'Domain Protection', cat:'Domains', unit:'domain',
     url:'https://www.godaddy.com/domains/full-domain-protection',
     blurb:'Keeps the registrant details private and adds extra verification before the domain can be transferred or changed.',
     when:(d)=>{
@@ -608,7 +691,7 @@ const PRODUCTS = [
       return null;
     }},
 
-  { id:'brandtlds', name:'Matching domain extensions', cat:'Domains',
+  { id:'brandtlds', name:'Matching domain extensions', cat:'Domains', unit:'domain',
     url:'https://www.godaddy.com/domains',
     blurb:'Registering the matching extensions of your name keeps someone else from taking them, protects customers from landing on the wrong site, and lets every version point back to yours.',
     when:(d)=>{
@@ -619,7 +702,7 @@ const PRODUCTS = [
       return null;
     }},
 
-  { id:'domainrenew', name:'Domain renewal / transfer', cat:'Domains',
+  { id:'domainrenew', name:'Domain renewal / transfer', cat:'Domains', unit:'domain',
     url:'https://www.godaddy.com/domains',
     blurb:'Keeps the web address in the business’s hands. Consolidating the domain, hosting and email with one provider makes everything easier to manage.',
     when:(d)=>{
@@ -629,7 +712,7 @@ const PRODUCTS = [
       return null;
     }},
 
-  { id:'mwp', name:'Managed WordPress Hosting', cat:'Hosting',
+  { id:'mwp', name:'Managed WordPress Hosting', cat:'Hosting', unit:'site',
     url:'https://www.godaddy.com/hosting/wordpress-hosting',
     blurb:'WordPress hosting tuned for speed, with updates, backups and security handled for you.',
     when:(d,psi)=>{
@@ -641,7 +724,7 @@ const PRODUCTS = [
       return null;
     }},
 
-  { id:'hosting', name:'Web Hosting', cat:'Hosting',
+  { id:'hosting', name:'Web Hosting', cat:'Hosting', unit:'site',
     url:'https://www.godaddy.com/hosting/web-hosting',
     blurb:'Fast, reliable hosting with support that can actually see the account when something goes wrong.',
     when:(d)=>{
@@ -649,12 +732,12 @@ const PRODUCTS = [
       return null;
     }},
 
-  { id:'wpsupport', name:'WordPress Premium Support', cat:'Hosting',
+  { id:'wpsupport', name:'WordPress Premium Support', cat:'Hosting', unit:'site',
     url:'https://www.godaddy.com/help/wordpress-premium-support-40743',
     blurb:'Hands-on help with WordPress itself: plugin conflicts, theme problems, updates and the fixes that need someone in the dashboard.',
     when:()=>null },
 
-  { id:'store', name:'Online Store', cat:'Commerce',
+  { id:'store', name:'Online Store', cat:'Commerce', unit:'store',
     url:'https://www.godaddy.com/websites/online-store',
     blurb:'Sell products, services or appointments directly from the site, with payments and inventory handled in one place.',
     when:(d)=>{
@@ -662,7 +745,7 @@ const PRODUCTS = [
       return null;
     }},
 
-  { id:'payments', name:'GoDaddy Payments', cat:'Commerce',
+  { id:'payments', name:'GoDaddy Payments', cat:'Commerce', unit:'account',
     url:'https://www.godaddy.com/payments',
     blurb:'Take card payments online and in person at lower processing rates, with money in the account the next day.',
     when:(d)=>{
@@ -672,12 +755,12 @@ const PRODUCTS = [
       return null;
     }},
 
-  { id:'logo', name:'Logo Design Services', cat:'Brand',
+  { id:'logo', name:'Logo Design Services', cat:'Brand', unit:'logo',
     url:'https://www.godaddy.com/websites/logo-design',
     blurb:'A professionally designed logo and the files to use it everywhere, from the site to signage and social profiles.',
     when:()=>null },
 
-  { id:'phone', name:'Business Phone Number', cat:'Brand',
+  { id:'phone', name:'Business Phone Number', cat:'Brand', unit:'number',
     url:'https://www.godaddy.com/conversations/business-phone-number',
     blurb:'A separate business number on the same phone, so personal and business calls stay apart.',
     when:(d)=>{
@@ -724,332 +807,6 @@ function printFootHtml(){
     a product, service or endorsement of GoDaddy Inc.</div>`;
 }
 
-const TERMS = ['Monthly','Quarterly','3 months','6 months','1 year','2 years',
-  '3 years','5 years','10 years','One-time'];
-
-/* ── No website at all ────────────────────────────────────────────────────
-   A prospect with no site still has a name, probably a Google listing, maybe
-   a domain and maybe email. That is enough for a proposal. */
-
-function synthAudit(pr, places){
-  const host = pr.ownsDomain && pr.domain ? pr.domain.name
-    : (pr.suggestions && pr.suggestions[0] ? pr.suggestions[0].name : 'this business');
-  const findings = [];
-  findings.push({ area:'Website', severity:'critical', label:'There is no website to find',
-    detail:'Most people look a business up before they get in touch, and right now there is nothing for them to see.' });
-  if (!pr.ownsDomain)
-    findings.push({ area:'Domain', severity:'critical', label:'No domain registered',
-      detail:'The web address for the business name is still unclaimed, and anyone can take it.' });
-  else if (pr.domainResolves === false)
-    findings.push({ area:'Domain', severity:'critical', label:'The domain is registered but points nowhere',
-      detail:'Someone typing it in gets an error rather than the business.' });
-  if (!pr.hasEmail)
-    findings.push({ area:'Email', severity:'warn', label:'No business email on the domain',
-      detail:'Enquiries are going to a personal address, which reads as less established.' });
-  if (places && places.found === false)
-    findings.push({ area:'Local', severity:'critical', label:'No Google Business Profile either',
-      detail:'For a local business this is the main way nearby customers find you.' });
-
-  // Every renderer that might see this expects a full shape. Empty objects
-  // throw the moment something reads an array off them.
-  return {
-    noSite: true,
-    finalUrl: 'https://' + host,
-    scannedAt: pr.checkedAt || new Date().toISOString(),
-    score: { total: null, grade: null, breakdown: [], findings },
-    prospect: pr,
-    seo: { title:null, description:null, titleLength:0, descriptionLength:0, h1s:[], h1Count:0,
-           h2Count:0, h3Count:0, wordCount:0, imageCount:0, imagesMissingAlt:0, internalLinks:0,
-           externalLinks:0, canonical:null, ogImage:null, lang:null, schemaBlocks:0, schemaTypes:[],
-           robotsMeta:null, favicon:false },
-    ux: { https:true, mobileReady:true, forms:0, hasTelLink:false, hasMailLink:false, imageCount:0,
-          responseMs:0, htmlKb:0, redirectHops:0, redirectChain:[], scripts:0, stylesheets:0,
-          lazyImages:0, sizedImages:0, modernFormats:0, compression:null, hsts:false, csp:false,
-          frameOptions:false, xContentType:false },
-    freshness: { sitemapFound:false, robotsTxt:false, pageCount:0, withLastmod:0, staleOverYear:0,
-                 updatedLast90:0, newestLastmod:null, oldestLastmod:null, daysSinceAnyUpdate:null,
-                 copyrightYear:null, notes:[] },
-    blog: { feedFound:false, blogUrlFound:null, postCount:0, latestPostDate:null, daysSinceLastPost:null,
-            postsLast90:0, postsLast365:0, averageGapDays:null, cadence:'unknown', recentPosts:[] },
-    social: { count:0, platforms:[], profiles:[], missingCore:['Facebook','Instagram'],
-              hasAny:false, minimal:false },
-    archive: { queried:false, snapshots:0, firstSeen:null, lastSeen:null, oldSnapshotUrl:null,
-               oldSnapshotYear:null, snapshotUrl:null },
-    domain: { queried:false, domain:host, registrar:null, created:null, expires:null, ageYears:null,
-              daysToExpiry:null, privacyProtected:null, dnssec:null, nameservers:[], statuses:[] },
-    infra: { ip:null, reverseDns:null, hostingProvider:null, networkOwner:null, dnsProvider:null,
-             nameservers:[], emailProvider:pr.emailProvider || null, mxHosts:pr.mxHosts || [],
-             hasEmail:!!pr.hasEmail, cdn:null, registrar:null, allOneProvider:false },
-    tls: { checked:false, valid:null, issuer:null, issuerOrg:null, daysRemaining:null, protocol:null,
-           selfSigned:false, hostnameMatches:null, problem:null, altNames:[], freeCert:null },
-    stack: { count:0, categories:{}, technologies:[], hasAnalytics:false, hasAdPixel:false,
-             hasEmailTool:false, hasChat:false, hasBooking:false, hasStore:false, hasReviews:false,
-             adsWithoutAnalytics:false },
-    brand: { checked:false, base:null, owned:[], taken:[], available:[], unknown:[], note:null },
-    industry: { healthcare:false, confidence:'none', score:0, clinicalTerms:[], billingTerms:[],
-                patientTerms:[], vendors:[], exemptNote:null, likelyCoveredEntity:false, risks:[] },
-    local: {}, content: {}, indexability: {}, placeholder: { isPlaceholder:false },
-    platform: { detected:[], primary:null, confident:false, scores:{} }
-  };
-}
-
-function matchProspectProducts(pr, places){
-  const out = {};
-  const avail = (pr.suggestions || []).filter(s => s.available);
-
-  out.wds = 'No website at all, so there is nothing to build on';
-  out.wsm = 'An alternative if they would rather manage it themselves';
-
-  if (!pr.ownsDomain && avail.length)
-    out.domainrenew = `${avail[0].name} is available to register now`;
-  else if (pr.ownsDomain && pr.domainResolves === false)
-    out.domainrenew = 'They own the domain but nothing is published on it';
-  else if (pr.ownsDomain)
-    out.domainrenew = `Domain already registered${pr.domain && pr.domain.registrar ? ` with ${pr.domain.registrar}` : ''}`;
-
-  if (avail.length > 1) out.brandtlds = `${avail.length} matching extensions still unregistered`;
-
-  if (pr.ownsDomain && !pr.hasEmail) out.m365 = 'They own the domain but have no email on it';
-  else if (!pr.ownsDomain) out.m365 = 'No domain yet, so no professional email either';
-  else if (pr.emailProvider && !/microsoft 365/i.test(pr.emailProvider))
-    out.m365 = `Email running on ${pr.emailProvider}`;
-
-  if (places && places.found === false)
-    out.dms = 'No Google Business Profile found either';
-  else if (places && places.found && (places.reviewCount || 0) < 25)
-    out.dms = `Only ${places.reviewCount || 0} Google reviews and no website to send people to`;
-
-  out.logo = 'Starting from nothing, so brand assets are part of the job';
-  return out;
-}
-
-function prospectHtml(pr, places, forGuide){
-  const avail = (pr.suggestions || []).filter(s => s.available);
-  const taken = (pr.suggestions || []).filter(s => !s.available);
-
-  const chips = (list, cls) => list.slice(0, 8)
-    .map(s => `<span class="chip ${cls}">${esc(s.name)}</span>`).join('');
-
-  /* what they do have */
-  const facts = [
-    row('Business', pr.name ? esc(pr.name) : '—'),
-    row('Town', pr.city ? esc(pr.city) : '—'),
-    row('Website', yn(false, '', 'None found')),
-    row('Domain', pr.ownsDomain === true ? esc(pr.domain.name)
-         : pr.ownsDomain === false ? yn(false,'','Not registered') : '—'),
-    row('Domain points somewhere', pr.ownsDomain ? yn(!!pr.domainResolves) : '—'),
-    row('Business email', pr.hasEmail
-         ? (pr.emailProvider ? esc(pr.emailProvider) : esc(pr.mxHosts[0] || 'Set up'))
-         : yn(false,'','None')),
-    row('Google listing', places
-         ? (places.found ? yn(true, `${places.reviewCount || 0} reviews`) : yn(false,'','Not found'))
-         : '—'),
-    row('Google rating', places && places.found && places.rating !== null
-         ? esc(places.rating.toFixed(1)) + ' stars' : '—')
-  ].join('');
-
-  /* the argument for having one */
-  const why = [
-    ['Nobody can check you out before they call',
-     'Most people look a business up before they get in touch. With nothing to find, the decision gets made on whoever does have a site.'],
-    ['You are not in search results at all',
-     'A Google listing helps locally, but without a website there is nothing to rank for the services people actually search for.'],
-    ['Every enquiry has to come through a phone call',
-     'No form, no booking, no way to ask a question at nine in the evening. That filters out the people who were only half decided.'],
-    ['You do not own the space you are found in',
-     'A profile on someone else’s platform can change its rules or disappear. A site at your own domain is yours.']
-  ].map(([t, d]) => `<div class="mopp"><span class="dotc"></span><div class="txt">
-      <div class="t">${esc(t)}</div><div class="d">${esc(d)}</div></div></div>`).join('');
-
-  const domainBlock = (avail.length || taken.length) ? `
-    <h5 class="crhead">Domain names for this business</h5>
-    ${avail.length ? `<p class="topicline">${avail.length === 1
-        ? `<b>${esc(avail[0].name)}</b> is available to register.`
-        : `<b>${esc(avail[0].name)}</b> and ${avail.length - 1} other${avail.length > 2 ? 's' : ''} are available to register.`}</p>` : ''}
-    <div class="chips" style="margin-top:10px">${chips(avail,'avail')}${chips(taken,'taken')}</div>
-    <div class="blegend"><span class="dotx avail"></span>available
-      <span class="dotx taken"></span>already registered</div>
-    <p class="src">Availability is indicative. Confirm at checkout before quoting.</p>` : '';
-
-  return `<div class="mktg nosite">
-    <header>
-      <h3>${esc(pr.name || 'This business')} has no website</h3>
-      <p>${pr.ownsDomain
-        ? 'They hold a domain, but there is nothing published on it.'
-        : 'No website and no domain registered.'} Here is what that costs them, and what it would take to fix.</p>
-    </header>
-    <div class="items">
-      <div class="grid">${facts}</div>
-      ${domainBlock}
-      <h5 class="crhead" style="margin-top:20px">Why this matters</h5>
-      ${why}
-    </div>
-  </div>`;
-}
-
-/* ── Pitch panel (guide view only) ───────────────────────────────────────
-   Never rendered on a saved report or in the PDF. This is the thing to read
-   while the customer is still on the phone. */
-function pitchPanelHtml(suggested){
-  const cats = {};
-  for (const p of PRODUCTS) (cats[p.cat] ||= []).push(p);
-
-  // Outbound sees email, domains, sites and marketing most, so they lead.
-  const CAT_ORDER = ['Email','Domains','Websites','Marketing','Security','Hosting','Commerce','Brand'];
-  const ordered = Object.entries(cats).sort(
-    (a,b) => (CAT_ORDER.indexOf(a[0])+99)%99 - (CAT_ORDER.indexOf(b[0])+99)%99);
-
-  const groups = ordered.map(([cat, list]) => {
-    const rows = list.map(p => {
-      const why = suggested[p.id];
-      return `<div class="pitem${why ? ' sug' : ''}" data-id="${esc(p.id)}">
-        <label class="prow">
-          <input type="checkbox" class="pchk" value="${esc(p.id)}"${why ? ' checked' : ''}>
-          <span class="pname">${esc(p.name)}</span>
-        </label>
-        ${why ? `<span class="pwhy">${esc(why)}</span>` : ''}
-        <div class="pqrow">
-          <input type="text" class="pprice" data-for="${esc(p.id)}"
-            placeholder="Price, e.g. $11.99" autocomplete="off">
-          <select class="pterm" data-for="${esc(p.id)}">
-            <option value="">Term&hellip;</option>
-            ${TERMS.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('')}
-          </select>
-        </div>
-      </div>`;
-    }).join('');
-    return `<div class="pgroup"><h5>${esc(cat)}</h5>${rows}</div>`;
-  }).join('');
-
-  const n = Object.keys(suggested).length;
-  return `<div class="pitch" id="pitch">
-    <header>
-      <div>
-        <h3>What to pitch</h3>
-        <p>${n ? `${n} product${n===1?'':'s'} matched by the scan. Tick anything else you want to quote.` : 'Nothing matched automatically. Tick what you want to quote.'}</p>
-      </div>
-      <div class="pcount"><b id="pitchCount">${n}</b> selected</div>
-    </header>
-    <div class="pgrid">${groups}</div>
-    <footer><span id="pitchHint">Ticked products appear on the customer&rsquo;s report and PDF. This panel does not.</span></footer>
-  </div>`;
-}
-
-/* Matching extensions: who owns what around this name. */
-function brandHtml(b){
-  if (!b || !b.checked) return '';
-  const chip = (n, cls) => `<span class="chip ${cls}">${esc(n)}</span>`;
-  const taken = b.taken.map(n => chip(n, 'taken'));
-  const avail = b.available.map(n => chip(n, 'avail'));
-  if (!taken.length && !avail.length) return '';
-
-  let line = '';
-  if (taken.length && avail.length)
-    line = `${taken.length} matching extension${taken.length===1?' is':'s are'} already registered to someone else, and ${avail.length} ${avail.length===1?'is':'are'} still free.`;
-  else if (taken.length)
-    line = `${taken.length} matching extension${taken.length===1?' is':'s are'} already registered to someone else.`;
-  else
-    line = `${avail.length} matching extension${avail.length===1?' is':'s are'} still unregistered.`;
-
-  return `<div class="brandbox">
-    <div class="btitle">Matching extensions for ${esc(b.base)}</div>
-    <div class="bline">${esc(line)}</div>
-    <div class="chips">${taken.join('')}${avail.join('')}</div>
-    <div class="blegend"><span class="dotx taken"></span>taken by someone else
-      <span class="dotx avail"></span>available${b.note ? ' &middot; ' + esc(b.note) : ''}</div>
-    <div class="src">Availability is indicative. Confirm at checkout before quoting.</div>
-  </div>`;
-}
-
-/* ── Quote / proposal ─────────────────────────────────────────────────────
-   Prices are whatever the guide typed, never generated here. Lines with no
-   price still appear, marked for the guide to confirm. */
-function quoteHtml(ids, quote, author){
-  if (!ids || !ids.length) return '';
-  const chosen = PRODUCTS.filter(p => ids.includes(p.id));
-  if (!chosen.length) return '';
-  const q = quote || {};
-  const prices = q.prices || {};
-  const terms  = q.terms  || {};
-  const priced = chosen.filter(p => (prices[p.id] || '').trim());
-
-  const lines = chosen.map(p => {
-    const price = (prices[p.id] || '').trim();
-    const term  = (terms[p.id]  || '').trim();
-    return `<div class="qline">
-      <div class="qmain">
-        <div class="qname">${esc(p.name)}</div>
-        <div class="qblurb">${esc(p.blurb)}</div>
-      </div>
-      <div class="qpcell">
-        <div class="qprice${price ? '' : ' tbc'}">${price ? esc(price) : 'Price to confirm'}</div>
-        ${term ? `<div class="qterm">${esc(term)}</div>` : ''}
-      </div>
-    </div>`;
-  }).join('');
-
-  const intro = (q.intro || '').trim();
-  const total = (q.total || '').trim();
-
-  return `<div class="quote">
-    <header>
-      <h3>Your proposal</h3>
-      <p>Prepared${author && author.name ? ` by ${esc(author.name)}` : ''}${author && author.title ? `, ${esc(author.title)}` : ''} for the items we discussed.</p>
-    </header>
-    ${intro ? `<div class="qintro">${esc(intro).replace(/\n/g,'<br>')}</div>` : ''}
-    <div class="qlines">${lines}</div>
-    ${total ? `<div class="qtotal"><span>Estimated total</span><b>${esc(total)}</b></div>` : ''}
-    <div class="qnote">${priced.length
-      ? `Pricing above was provided by your ${esc(roleWord(author))} and is indicative. Current pricing, terms, promotional periods and renewal rates are confirmed by GoDaddy at checkout.`
-      : `Your ${esc(roleWord(author))} will confirm current pricing for each item.`} This proposal is not a contract or a binding offer.</div>
-  </div>`;
-}
-
-/* ── Healthcare: the email conversation ───────────────────────────────────
-   Scoped deliberately to one thing. The scan can see that this is a healthcare
-   practice and which provider runs their email, and both are observable facts.
-   It says nothing about whether the practice is compliant overall, which is not
-   knowable from outside. `d.industry.risks` is still computed in audit.js if a
-   fuller view is ever wanted; it is simply not rendered. */
-function complianceHtml(d, forGuide){
-  const ind = d.industry || {};
-  if (!ind.healthcare) return '';
-
-  const i = d.infra || {};
-  const provider = i.emailProvider || '';
-  const onM365 = /microsoft 365/i.test(provider);
-
-  // Already on a BAA-eligible platform: nothing to sell, one reminder for the guide.
-  if (onM365){
-    return forGuide ? `<div class="compnote">Healthcare practice, already on Microsoft 365.
-      Worth confirming the Microsoft BAA is actually signed on the account.</div>` : '';
-  }
-
-  const kind = (ind.clinicalTerms && ind.clinicalTerms[0]) || 'healthcare';
-  const current = !i.hasEmail ? 'There is no email set up on this domain.'
-    : provider ? `Email currently runs on ${provider}.`
-    : 'Email runs on an unidentified provider.';
-
-  return `<div class="comp">
-    <header>
-      <h3>Healthcare practice: email</h3>
-      <p>The site reads as a ${esc(kind)} practice${
-        ind.likelyCoveredEntity ? ' and mentions insurance or billing' : ''}. ${esc(current)}</p>
-    </header>
-    <div class="cbody">
-      <p class="cmain">GoDaddy offers HIPAA-compliant business email through Microsoft 365.
-      It needs a Business Professional or Premium Security plan with the Microsoft Business
-      Associate Agreement signed, which covers the email service.</p>
-      ${forGuide ? `<div class="compnote">Email only. Hosting, Website Builder and Websites + Marketing
-        are not covered for PHI, so do not position them as a HIPAA solution.</div>` : ''}
-    </div>
-  </div>`;
-}
-
-/* ── Follow-up email draft ────────────────────────────────────────────────
-   Guide-only. Builds a subject and plain-text body from the picked products,
-   the quote and the scan. Everything is editable before it is copied. */
-
 const EMAIL_SCENARIOS = [
   { id:'call', label:'After a call' },
   { id:'vm',   label:'Left a voicemail' },
@@ -1057,7 +814,9 @@ const EMAIL_SCENARIOS = [
   { id:'bump', label:'No reply yet' },
   { id:'nosite', label:'They have no site' }
 ];
+
 const EMAIL_TONES  = [{id:'warm',label:'Warm'},{id:'direct',label:'Direct'},{id:'formal',label:'Formal'}];
+
 const EMAIL_LENGTHS= [{id:'brief',label:'Brief'},{id:'standard',label:'Standard'},{id:'detailed',label:'Detailed'}];
 
 function firstSentence(t){
@@ -1065,7 +824,6 @@ function firstSentence(t){
   return m ? m[0] : String(t || '');
 }
 
-/* Anything with a clock on it. Gives the email a reason to exist today. */
 function urgentItem(audit){
   const t = audit.tls || {}, dm = audit.domain || {};
   if (t.daysRemaining !== null && t.daysRemaining !== undefined && t.daysRemaining < 0)
@@ -1166,17 +924,32 @@ function buildEmail(opts){
 
   // Recommendations
   const chosen = PRODUCTS.filter(p => (ids || []).includes(p.id));
-  if (chosen.length){
+  if (chosen.length || (q.customs || []).length){
     parts.push(tn === 'formal' ? 'Recommendations:' : 'What I would suggest:');
-    chosen.forEach(p => {
-      const price = f.pricing !== false ? (prices[p.id] || '').trim() : '';
-      const term  = f.pricing !== false ? (terms[p.id]  || '').trim() : '';
-      const money = price ? `  ${price}${term ? ` (${term})` : ''}` : '';
-      const desc  = ln === 'brief' ? '' : ': ' + (ln === 'detailed' ? p.blurb : firstSentence(p.blurb));
-      parts.push(`  - ${p.name}${desc}${money}`);
-    });
-    if (f.pricing !== false && (q.total || '').trim())
-      parts.push(`  Estimated total: ${q.total.trim()}`);
+    const priceLine = (name, blurb, rawPrice, term, n, unit) => {
+      const count = Math.max(1, parseInt(n, 10) || 1);
+      const amount = parseMoney(rawPrice);
+      let cost = '';
+      if (f.pricing !== false && rawPrice){
+        const each = count > 1 && amount !== null
+          ? `${count} ${plural(unit || 'item', count)} at ${money(amount)} each = ${money(amount * count)}`
+          : rawPrice;
+        cost = `  ${each}${term ? ` (${term})` : ''}`;
+      }
+      const desc = ln === 'brief' ? '' : (blurb ? ': ' + (ln === 'detailed' ? blurb : firstSentence(blurb)) : '');
+      return `  - ${name}${desc}${cost}`;
+    };
+    chosen.forEach(p => parts.push(priceLine(
+      p.name, p.blurb, (prices[p.id] || '').trim(), (terms[p.id] || '').trim(),
+      (q.qty || {})[p.id] || 1, p.unit)));
+    (q.customs || []).forEach(c => parts.push(priceLine(
+      c.name, c.blurb, (c.price || '').trim(), (c.term || '').trim(), c.qty || 1, c.unit)));
+
+    if (f.pricing !== false){
+      const auto = totalsLine(quoteTotals(ids || [], q, q.customs));
+      const tot = (q.total || '').trim() || auto;
+      if (tot) parts.push(`  Estimated total: ${tot}`);
+    }
     parts.push('');
   }
 
@@ -1205,7 +978,8 @@ function buildEmail(opts){
   const sig = [author.email, author.phone].filter(Boolean).join('  |  ');
   if (sig) parts.push(sig);
 
-  const anyPrice = f.pricing !== false && chosen.some(p => (prices[p.id] || '').trim());
+  const anyPrice = f.pricing !== false &&
+    (chosen.some(p => (prices[p.id] || '').trim()) || (q.customs || []).some(c => (c.price || '').trim()));
   parts.push('', anyPrice
     ? 'Pricing above is indicative and is confirmed by GoDaddy at checkout. The attached review is an independent automated check, not a formal quote.'
     : 'The attached review is an independent automated check, not a formal quote.');
@@ -1255,11 +1029,475 @@ function emailDraftHtml(audit){
   </div>`;
 }
 
+function complianceHtml(d, forGuide){
+  const ind = d.industry || {};
+  if (!ind.healthcare) return '';
+
+  const i = d.infra || {};
+  const provider = i.emailProvider || '';
+  const onM365 = /microsoft 365/i.test(provider);
+
+  // Already on a BAA-eligible platform: nothing to sell, one reminder for the guide.
+  if (onM365){
+    return forGuide ? `<div class="compnote">Healthcare practice, already on Microsoft 365.
+      Worth confirming the Microsoft BAA is actually signed on the account.</div>` : '';
+  }
+
+  const kind = (ind.clinicalTerms && ind.clinicalTerms[0]) || 'healthcare';
+  const current = !i.hasEmail ? 'There is no email set up on this domain.'
+    : provider ? `Email currently runs on ${provider}.`
+    : 'Email runs on an unidentified provider.';
+
+  return `<div class="comp" data-sec="healthcare">
+    <header>
+      <h3>Healthcare practice: email</h3>
+      <p>The site reads as a ${esc(kind)} practice${
+        ind.likelyCoveredEntity ? ' and mentions insurance or billing' : ''}. ${esc(current)}</p>
+    </header>
+    <div class="cbody">
+      <p class="cmain">GoDaddy offers HIPAA-compliant business email through Microsoft 365.
+      It needs a Business Professional or Premium Security plan with the Microsoft Business
+      Associate Agreement signed, which covers the email service.</p>
+      ${forGuide ? `<div class="compnote">Email only. Hosting, Website Builder and Websites + Marketing
+        are not covered for PHI, so do not position them as a HIPAA solution.</div>` : ''}
+    </div>
+  </div>`;
+}
+
+function brandHtml(b){
+  if (!b || !b.checked) return '';
+  const chip = (n, cls) => `<span class="chip ${cls}">${esc(n)}</span>`;
+  const taken = b.taken.map(n => chip(n, 'taken'));
+  const avail = b.available.map(n => chip(n, 'avail'));
+  if (!taken.length && !avail.length) return '';
+
+  let line = '';
+  if (taken.length && avail.length)
+    line = `${taken.length} matching extension${taken.length===1?' is':'s are'} already registered to someone else, and ${avail.length} ${avail.length===1?'is':'are'} still free.`;
+  else if (taken.length)
+    line = `${taken.length} matching extension${taken.length===1?' is':'s are'} already registered to someone else.`;
+  else
+    line = `${avail.length} matching extension${avail.length===1?' is':'s are'} still unregistered.`;
+
+  return `<div class="brandbox">
+    <div class="btitle">Matching extensions for ${esc(b.base)}</div>
+    <div class="bline">${esc(line)}</div>
+    <div class="chips">${taken.join('')}${avail.join('')}</div>
+    <div class="blegend"><span class="dotx taken"></span>taken by someone else
+      <span class="dotx avail"></span>available${b.note ? ' &middot; ' + esc(b.note) : ''}</div>
+    <div class="src">Availability is indicative. Confirm at checkout before quoting.</div>
+  </div>`;
+}
+
+function synthAudit(pr, places){
+  const host = pr.ownsDomain && pr.domain ? pr.domain.name
+    : (pr.suggestions && pr.suggestions[0] ? pr.suggestions[0].name : 'this business');
+  const findings = [];
+  findings.push({ area:'Website', severity:'critical', label:'There is no website to find',
+    detail:'Most people look a business up before they get in touch, and right now there is nothing for them to see.' });
+  if (!pr.ownsDomain)
+    findings.push({ area:'Domain', severity:'critical', label:'No domain registered',
+      detail:'The web address for the business name is still unclaimed, and anyone can take it.' });
+  else if (pr.domainResolves === false)
+    findings.push({ area:'Domain', severity:'critical', label:'The domain is registered but points nowhere',
+      detail:'Someone typing it in gets an error rather than the business.' });
+  if (!pr.hasEmail)
+    findings.push({ area:'Email', severity:'warn', label:'No business email on the domain',
+      detail:'Enquiries are going to a personal address, which reads as less established.' });
+  if (places && places.found === false)
+    findings.push({ area:'Local', severity:'critical', label:'No Google Business Profile either',
+      detail:'For a local business this is the main way nearby customers find you.' });
+
+  // Every renderer that might see this expects a full shape. Empty objects
+  // throw the moment something reads an array off them.
+  return {
+    noSite: true,
+    finalUrl: 'https://' + host,
+    scannedAt: pr.checkedAt || new Date().toISOString(),
+    score: { total: null, grade: null, breakdown: [], findings },
+    prospect: pr,
+    seo: { title:null, description:null, titleLength:0, descriptionLength:0, h1s:[], h1Count:0,
+           h2Count:0, h3Count:0, wordCount:0, imageCount:0, imagesMissingAlt:0, internalLinks:0,
+           externalLinks:0, canonical:null, ogImage:null, lang:null, schemaBlocks:0, schemaTypes:[],
+           robotsMeta:null, favicon:false },
+    ux: { https:true, mobileReady:true, forms:0, hasTelLink:false, hasMailLink:false, imageCount:0,
+          responseMs:0, htmlKb:0, redirectHops:0, redirectChain:[], scripts:0, stylesheets:0,
+          lazyImages:0, sizedImages:0, modernFormats:0, compression:null, hsts:false, csp:false,
+          frameOptions:false, xContentType:false },
+    freshness: { sitemapFound:false, robotsTxt:false, pageCount:0, withLastmod:0, staleOverYear:0,
+                 updatedLast90:0, newestLastmod:null, oldestLastmod:null, daysSinceAnyUpdate:null,
+                 copyrightYear:null, notes:[] },
+    blog: { feedFound:false, blogUrlFound:null, postCount:0, latestPostDate:null, daysSinceLastPost:null,
+            postsLast90:0, postsLast365:0, averageGapDays:null, cadence:'unknown', recentPosts:[] },
+    social: { count:0, platforms:[], profiles:[], missingCore:['Facebook','Instagram'],
+              hasAny:false, minimal:false },
+    archive: { queried:false, snapshots:0, firstSeen:null, lastSeen:null, oldSnapshotUrl:null,
+               oldSnapshotYear:null, snapshotUrl:null },
+    domain: { queried:false, domain:host, registrar:null, created:null, expires:null, ageYears:null,
+              daysToExpiry:null, privacyProtected:null, dnssec:null, nameservers:[], statuses:[] },
+    infra: { ip:null, reverseDns:null, hostingProvider:null, networkOwner:null, dnsProvider:null,
+             nameservers:[], emailProvider:pr.emailProvider || null, mxHosts:pr.mxHosts || [],
+             hasEmail:!!pr.hasEmail, cdn:null, registrar:null, allOneProvider:false },
+    tls: { checked:false, valid:null, issuer:null, issuerOrg:null, daysRemaining:null, protocol:null,
+           selfSigned:false, hostnameMatches:null, problem:null, altNames:[], freeCert:null },
+    stack: { count:0, categories:{}, technologies:[], hasAnalytics:false, hasAdPixel:false,
+             hasEmailTool:false, hasChat:false, hasBooking:false, hasStore:false, hasReviews:false,
+             adsWithoutAnalytics:false },
+    brand: { checked:false, base:null, owned:[], taken:[], available:[], unknown:[], note:null },
+    industry: { healthcare:false, confidence:'none', score:0, clinicalTerms:[], billingTerms:[],
+                patientTerms:[], vendors:[], exemptNote:null, likelyCoveredEntity:false, risks:[] },
+    local: {}, content: {}, indexability: {}, placeholder: { isPlaceholder:false },
+    platform: { detected:[], primary:null, confident:false, scores:{} }
+  };
+}
+
+function matchProspectProducts(pr, places){
+  const out = {};
+  const avail = (pr.suggestions || []).filter(s => s.available);
+
+  out['wds-airo'] = 'No website at all, and Airo gets one live quickly';
+  out['wds-wp'] = 'The fuller build if they need a store or custom pages';
+  out.wsm = 'An alternative if they would rather manage it themselves';
+
+  if (!pr.ownsDomain && avail.length)
+    out.domainrenew = `${avail[0].name} is available to register now`;
+  else if (pr.ownsDomain && pr.domainResolves === false)
+    out.domainrenew = 'They own the domain but nothing is published on it';
+  else if (pr.ownsDomain)
+    out.domainrenew = `Domain already registered${pr.domain && pr.domain.registrar ? ` with ${pr.domain.registrar}` : ''}`;
+
+  if (avail.length > 1) out.brandtlds = `${avail.length} matching extensions still unregistered`;
+
+  if (pr.ownsDomain && !pr.hasEmail) out.m365 = 'They own the domain but have no email on it';
+  else if (!pr.ownsDomain) out.m365 = 'No domain yet, so no professional email either';
+  else if (pr.emailProvider && !/microsoft 365/i.test(pr.emailProvider))
+    out.m365 = `Email running on ${pr.emailProvider}`;
+
+  if (places && places.found === false)
+    out.dms = 'No Google Business Profile found either';
+  else if (places && places.found && (places.reviewCount || 0) < 25)
+    out.dms = `Only ${places.reviewCount || 0} Google reviews and no website to send people to`;
+
+  out.logo = 'Starting from nothing, so brand assets are part of the job';
+  return out;
+}
+
+function prospectHtml(pr, places, forGuide){
+  const avail = (pr.suggestions || []).filter(s => s.available);
+  const taken = (pr.suggestions || []).filter(s => !s.available);
+
+  const chips = (list, cls) => list.slice(0, 8)
+    .map(s => `<span class="chip ${cls}">${esc(s.name)}</span>`).join('');
+
+  /* what they do have */
+  const facts = [
+    row('Business', pr.name ? esc(pr.name) : '—'),
+    row('Town', pr.city ? esc(pr.city) : '—'),
+    row('Website', yn(false, '', 'None found')),
+    row('Domain', pr.ownsDomain === true ? esc(pr.domain.name)
+         : pr.ownsDomain === false ? yn(false,'','Not registered') : '—'),
+    row('Domain points somewhere', pr.ownsDomain ? yn(!!pr.domainResolves) : '—'),
+    row('Business email', pr.hasEmail
+         ? (pr.emailProvider ? esc(pr.emailProvider) : esc(pr.mxHosts[0] || 'Set up'))
+         : yn(false,'','None')),
+    row('Google listing', places
+         ? (places.found ? yn(true, `${places.reviewCount || 0} reviews`) : yn(false,'','Not found'))
+         : '—'),
+    row('Google rating', places && places.found && places.rating !== null
+         ? esc(places.rating.toFixed(1)) + ' stars' : '—')
+  ].join('');
+
+  /* the argument for having one */
+  const why = [
+    ['Nobody can check you out before they call',
+     'Most people look a business up before they get in touch. With nothing to find, the decision gets made on whoever does have a site.'],
+    ['You are not in search results at all',
+     'A Google listing helps locally, but without a website there is nothing to rank for the services people actually search for.'],
+    ['Every enquiry has to come through a phone call',
+     'No form, no booking, no way to ask a question at nine in the evening. That filters out the people who were only half decided.'],
+    ['You do not own the space you are found in',
+     'A profile on someone else’s platform can change its rules or disappear. A site at your own domain is yours.']
+  ].map(([t, d]) => `<div class="mopp"><span class="dotc"></span><div class="txt">
+      <div class="t">${esc(t)}</div><div class="d">${esc(d)}</div></div></div>`).join('');
+
+  const domainBlock = (avail.length || taken.length) ? `
+    <h5 class="crhead">Domain names for this business</h5>
+    ${avail.length ? `<p class="topicline">${avail.length === 1
+        ? `<b>${esc(avail[0].name)}</b> is available to register.`
+        : `<b>${esc(avail[0].name)}</b> and ${avail.length - 1} other${avail.length > 2 ? 's' : ''} are available to register.`}</p>` : ''}
+    <div class="chips" style="margin-top:10px">${chips(avail,'avail')}${chips(taken,'taken')}</div>
+    <div class="blegend"><span class="dotx avail"></span>available
+      <span class="dotx taken"></span>already registered</div>
+    <p class="src">Availability is indicative. Confirm at checkout before quoting.</p>` : '';
+
+  return `<div class="mktg nosite">
+    <header>
+      <h3>${esc(pr.name || 'This business')} has no website</h3>
+      <p>${pr.ownsDomain
+        ? 'They hold a domain, but there is nothing published on it.'
+        : 'No website and no domain registered.'} Here is what that costs them, and what it would take to fix.</p>
+    </header>
+    <div class="items">
+      <div class="grid">${facts}</div>
+      ${domainBlock}
+      <h5 class="crhead" style="margin-top:20px">Why this matters</h5>
+      ${why}
+    </div>
+  </div>`;
+}
+
+const TERMS = ['One-time','Monthly','Quarterly','3 months','6 months','1 year','2 years',
+  '3 years','5 years','10 years'];
+
+/* Which blocks the customer is allowed to see. The disclaimer is not here on
+   purpose: it is not optional. */
+const SECTIONS = [
+  { key:'quote',       label:'Proposal and pricing',   on:true },
+  { key:'recommended', label:'Recommended products',   on:true },
+  { key:'score',       label:'Score and breakdown',    on:true },
+  { key:'fixfirst',    label:'What to fix first',      on:true },
+  { key:'fit',         label:'Where we would start',   on:true },
+  { key:'marketing',   label:'Marketing gaps',         on:true },
+  { key:'healthcare',  label:'Healthcare note',        on:true },
+  { key:'seo',         label:'Search engine detail',   on:false },
+  { key:'setup',       label:'Hosting and technology', on:false },
+  { key:'speed',       label:'Speed and Core Web Vitals', on:true },
+  { key:'detail',      label:'Full finding list',      on:false }
+];
+function defaultInclude(){
+  const o = {};
+  SECTIONS.forEach(s => { o[s.key] = s.on; });
+  return o;
+}
+
+/* "$1,499.00 build" -> 1499. First number wins; nothing parseable returns null. */
+/* mailbox -> mailboxes, not mailboxs */
+function plural(word, n){
+  const w = String(word || 'item');
+  if (n === 1) return w;
+  if (/(s|x|z|ch|sh)$/i.test(w)) return w + 'es';
+  if (/[^aeiou]y$/i.test(w)) return w.slice(0,-1) + 'ies';
+  return w + 's';
+}
+
+function parseMoney(v){
+  const m = String(v || '').replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
+  return m ? parseFloat(m[0]) : null;
+}
+const money = n => '$' + n.toLocaleString(undefined, { minimumFractionDigits: n % 1 ? 2 : 0,
+                                                      maximumFractionDigits: 2 });
+
+function lineTotal(q, id){
+  const p = parseMoney((q.prices || {})[id]);
+  if (p === null) return null;
+  const n = Math.max(1, parseInt((q.qty || {})[id], 10) || 1);
+  return p * n;
+}
+
+/* Totals grouped by term, because "$1,499 one-time plus $180/mo" is the honest
+   shape of most of these quotes. */
+function quoteTotals(ids, q, customs){
+  const buckets = new Map();
+  const addTo = (term, amount) => {
+    if (amount === null) return;
+    const t = (term || 'Not specified').trim() || 'Not specified';
+    buckets.set(t, (buckets.get(t) || 0) + amount);
+  };
+  ids.forEach(id => addTo((q.terms || {})[id], lineTotal(q, id)));
+  (customs || []).forEach(c => {
+    const p = parseMoney(c.price);
+    if (p === null) return;
+    addTo(c.term, p * Math.max(1, parseInt(c.qty, 10) || 1));
+  });
+  return [...buckets.entries()].map(([term, amount]) => ({ term, amount }));
+}
+
+function totalsLine(totals){
+  if (!totals.length) return '';
+  const once = totals.filter(t => /one-?time/i.test(t.term));
+  const rest = totals.filter(t => !/one-?time/i.test(t.term));
+  // A line with no term picked yet gets the amount and nothing invented after it.
+  const parts = once.map(t => `${money(t.amount)} one-time`)
+    .concat(rest.map(t => /not specified/i.test(t.term)
+      ? `${money(t.amount)} (term not set)`
+      : `${money(t.amount)} per ${t.term.toLowerCase()}`));
+  return parts.join(', then ');
+}
+
+/* ── Pitch panel (guide view only) ───────────────────────────────────────
+   Condensed on purpose: the catalog is one line per product, and only the
+   things you have actually picked get fields to fill in. */
+function pitchPanelHtml(suggested, picked, quote, include){
+  const q = quote || {};
+  const sel = [...(picked || [])];
+  const customs = q.customs || [];
+  const inc = include || defaultInclude();
+
+  /* the fill-in-the-blank lines */
+  const termOpts = (v) => TERMS.map(t =>
+    `<option value="${esc(t)}"${t === v ? ' selected' : ''}>${esc(t)}</option>`).join('');
+
+  const line = (id, name, unit, price, term, qty, isCustom, idx) => {
+    const tot = isCustom
+      ? (parseMoney(price) === null ? null : parseMoney(price) * Math.max(1, parseInt(qty,10) || 1))
+      : lineTotal(q, id);
+    return `<div class="pline" data-id="${esc(id)}"${isCustom ? ` data-custom="${idx}"` : ''}>
+      <div class="pl-name">${esc(name)}</div>
+      <div class="pl-fields">
+        <span class="pl-lbl">×</span>
+        <input class="pl-qty" type="text" inputmode="numeric" value="${esc(String(qty || 1))}" aria-label="Quantity">
+        <span class="pl-unit" data-base="${esc(unit || 'item')}">${esc(plural(unit || 'item', Math.max(1, parseInt(qty,10) || 1)))}</span>
+        <span class="pl-lbl">at</span>
+        <input class="pl-price" type="text" value="${esc(price || '')}" placeholder="$0.00" aria-label="Price">
+        <span class="pl-lbl">per</span>
+        <select class="pl-term" aria-label="Term"><option value="">term</option>${termOpts(term)}</select>
+        <span class="pl-tot">${tot === null ? '' : money(tot)}</span>
+        <button type="button" class="pl-rm" aria-label="Remove">&times;</button>
+      </div>
+    </div>`;
+  };
+
+  const lines = sel.map(id => {
+    const p = PRODUCTS.find(x => x.id === id);
+    if (!p) return '';
+    return line(id, p.name, p.unit, (q.prices||{})[id], (q.terms||{})[id], (q.qty||{})[id] || 1, false);
+  }).join('')
+  + customs.map((c, i) => line('custom' + i, c.name || 'Custom item', c.unit || 'item',
+      c.price, c.term, c.qty || 1, true, i)).join('');
+
+  const totals = quoteTotals(sel, q, customs);
+
+  /* the catalog, one row each */
+  const cats = {};
+  PRODUCTS.forEach(p => { (cats[p.cat] ||= []).push(p); });
+  const CAT_ORDER = ['Email','Domains','Websites','Marketing','Security','Hosting','Commerce','Brand'];
+  const ordered = Object.entries(cats).sort(
+    (a,b) => (CAT_ORDER.indexOf(a[0])+99)%99 - (CAT_ORDER.indexOf(b[0])+99)%99);
+
+  const rows = ordered.map(([cat, list]) => list.map(p => {
+    const why = suggested[p.id];
+    const on = sel.includes(p.id);
+    return `<button type="button" class="prow${why ? ' sug' : ''}${on ? ' on' : ''}"
+        data-id="${esc(p.id)}" data-sug="${why ? 1 : 0}"
+        data-search="${esc((p.name + ' ' + cat + ' ' + (why || '')).toLowerCase())}">
+      <span class="pr-tick" aria-hidden="true"></span>
+      <span class="pr-main"><span class="pr-name">${esc(p.name)}</span>
+        <span class="pr-cat">${esc(cat)}</span></span>
+      ${why ? `<span class="pr-why">${esc(why)}</span>` : ''}
+    </button>`;
+  }).join('')).join('');
+
+  const nSug = Object.keys(suggested).length;
+
+  const sections = SECTIONS.map(s =>
+    `<label class="sectog"><input type="checkbox" class="sectogbox" value="${esc(s.key)}"${
+      inc[s.key] ? ' checked' : ''}> ${esc(s.label)}</label>`).join('');
+
+  return `<div class="pitch" id="pitch">
+    <header>
+      <div>
+        <h3>What to pitch</h3>
+        <p>${nSug ? `${nSug} matched by the scan.` : 'Nothing matched automatically.'} Search, tick, then fill in the blanks.</p>
+      </div>
+      <div class="pcount"><b id="pitchCount">${sel.length + customs.length}</b> on the quote</div>
+    </header>
+
+    <div class="plines" id="plines">
+      ${lines || '<p class="plempty">Nothing on the quote yet. Tick something below.</p>'}
+      <div class="ptotals" id="ptotals">${totals.length
+        ? `<span class="ptl">Adds up to</span><b>${esc(totalsLine(totals))}</b>` : ''}</div>
+      <button type="button" class="paddcustom" id="pAddCustom">+ Add something not in the list</button>
+    </div>
+
+    <div class="psearch">
+      <input type="text" id="pSearch" placeholder="Search products&hellip;" autocomplete="off">
+      <button type="button" id="pShowAll" class="pshow">Show all ${PRODUCTS.length}</button>
+    </div>
+
+    <div class="pcat" id="pCat" data-mode="suggested">${rows}</div>
+
+    <details class="psections">
+      <summary>What goes in the customer&rsquo;s report<span class="secount" id="secCount"></span></summary>
+      <div class="secgrid">${sections}</div>
+      <p class="secnote">The disclaimer is always included and cannot be turned off.</p>
+    </details>
+
+    <div class="qfields">
+      <label for="qIntro">Note to the customer <span class="opt">optional</span></label>
+      <textarea id="qIntro" rows="3" placeholder="Thanks for your time today. Here is what we talked through."></textarea>
+      <label for="qTotal">Override the total <span class="opt">optional, otherwise it adds up on its own</span></label>
+      <input type="text" id="qTotal" placeholder="${esc(totalsLine(totals) || 'e.g. $1,499 one-time, then $180/mo')}">
+    </div>
+
+    <div class="modes">
+      <button type="button" data-mode="report" class="sel">Export as report</button>
+      <button type="button" data-mode="proposal">Export as proposal</button>
+    </div>
+
+    <footer><span id="pitchHint">Ticked products appear on the customer&rsquo;s report and PDF. This panel does not.</span></footer>
+  </div>`;
+}
+
+/* ── Quote / proposal ─────────────────────────────────────────────────────
+   Prices are whatever the guide typed, never generated here. Lines with no
+   price still appear, marked for the guide to confirm. */
+function quoteHtml(ids, quote, author){
+  const q = quote || {};
+  const prices = q.prices || {}, terms = q.terms || {}, qty = q.qty || {};
+  const customs = q.customs || [];
+  const chosen = PRODUCTS.filter(p => (ids || []).includes(p.id));
+  if (!chosen.length && !customs.length) return '';
+
+  const row = (name, blurb, price, term, n, unit) => {
+    const amount = parseMoney(price);
+    const total = amount === null ? null : amount * Math.max(1, parseInt(n,10) || 1);
+    const count = Math.max(1, parseInt(n,10) || 1);
+    return `<div class="qline">
+      <div class="qmain">
+        <div class="qname">${esc(name)}</div>
+        ${blurb ? `<div class="qblurb">${esc(blurb)}</div>` : ''}
+        ${count > 1 ? `<div class="qqty">${count} ${esc(plural(unit || 'item', count))}${
+          amount !== null ? ` at ${esc(money(amount))} each` : ''}</div>` : ''}
+      </div>
+      <div class="qpcell">
+        <div class="qprice${price ? '' : ' tbc'}">${
+          total !== null ? esc(money(total)) : (price ? esc(price) : 'Price to confirm')}</div>
+        ${term ? `<div class="qterm">${esc(term)}</div>` : ''}
+      </div>
+    </div>`;
+  };
+
+  const lines = chosen.map(p => row(p.name, p.blurb, prices[p.id], terms[p.id], qty[p.id] || 1, p.unit))
+    .concat(customs.map(c => row(c.name, c.blurb, c.price, c.term, c.qty || 1, c.unit)))
+    .join('');
+
+  const intro = (q.intro || '').trim();
+  const totals = quoteTotals(ids || [], q, customs);
+  const computed = totalsLine(totals);
+  const total = (q.total || '').trim() || computed;
+  const anyPrice = chosen.some(p => (prices[p.id] || '').trim()) || customs.some(c => (c.price || '').trim());
+
+  return `<div class="quote" data-sec="quote">
+    <header>
+      <h3>Your proposal</h3>
+      <p>Prepared${author && author.name ? ` by ${esc(author.name)}` : ''}${
+        author && author.title ? `, ${esc(author.title)}` : ''} for the items we discussed.</p>
+    </header>
+    ${intro ? `<div class="qintro">${esc(intro).replace(/\n/g,'<br>')}</div>` : ''}
+    <div class="qlines">${lines}</div>
+    ${total ? `<div class="qtotal"><span>Estimated total</span><b>${esc(total)}</b></div>` : ''}
+    <div class="qnote">${anyPrice
+      ? `Pricing above was provided by your ${esc(roleWord(author))} and is indicative. Current pricing, terms, promotional periods and renewal rates are confirmed by GoDaddy at checkout.`
+      : `Your ${esc(roleWord(author))} will confirm current pricing for each item.`} This proposal is not a contract or a binding offer.</div>
+  </div>`;
+}
+
 /* ── Customer-facing recommendations ───────────────────────────────────── */
 function recommendedHtml(ids, author){
   if (!ids || !ids.length) return '';
   const chosen = PRODUCTS.filter(p => ids.includes(p.id));
-  if (!chosen.length) return '';
+  const extra = ((author && author.__customs) || []);
+  if (!chosen.length && !extra.length) return '';
 
   const cards = chosen.map(p => `<div class="rec">
       <div class="rname">${esc(p.name)}</div>
@@ -1267,7 +1505,7 @@ function recommendedHtml(ids, author){
       <a class="rlink" href="${esc(p.url)}" target="_blank" rel="noopener">What's included</a>
     </div>`).join('');
 
-  return `<div class="recs">
+  return `<div class="recs" data-sec="recommended">
     <header><h3>Recommended for your business</h3>
       <p>Based on what this scan found. Your ${esc(roleWord(author))} can walk through any of these and give you current pricing.</p></header>
     <div class="recgrid">${cards}</div>
@@ -1318,7 +1556,7 @@ function infraHtml(d){
   if (!st.hasBooking && !st.hasStore) gaps.push('nothing bookable or purchasable');
   if (!st.hasChat) gaps.push('no chat or messaging widget');
 
-  return `<div class="folds" style="margin-top:34px">
+  return `<div class="folds" data-sec="setup" style="margin-top:34px">
     <h3>How the site is put together</h3>
     ${cert}
     <div class="grid" style="margin-top:16px">
@@ -1475,7 +1713,7 @@ function marketingHtml(d, places){
       </div>
     </div>` : '';
 
-  return `<div class="mktg">
+  return `<div class="mktg" data-sec="marketing">
     <header>
       <h3>Where marketing is leaking</h3>
       <p>Gaps outside the website itself, and what closes each one.</p>
@@ -1616,7 +1854,7 @@ function fitHtml(d, psi, places, author){
     .slice(0, 2);
 
   // Even when nothing scores high enough, WDS still gets its mention.
-  if (!ranked.length) return `<div class="fit">
+  if (!ranked.length) return `<div class="fit" data-sec="fit">
     <header>
       <h3>Where we would start</h3>
       <p>Nothing urgent turned up in this scan.</p>
@@ -1754,7 +1992,7 @@ function seoDetailHtml(d, crawl){
     siteBlock = `<div class="pending"><span class="dot"></span>Checking the rest of the site&hellip;</div>`;
   }
 
-  return `<div class="folds" style="margin-top:34px">
+  return `<div class="folds" data-sec="seo" style="margin-top:34px">
     <h3>Search engine detail</h3>
 
     <details class="fold" open><summary>Across the site${
@@ -1799,7 +2037,7 @@ async function fetchCrawl(url, sitemapUrl){
 /* ── PageSpeed ── */
 function psiHtml(p){
   if (!p) return '';
-  if (p.error) return `<div class="sect"><h3>Speed and experience, measured by Google</h3>
+  if (p.error) return `<div class="sect" data-sec="speed"><h3>Speed and experience, measured by Google</h3>
     <p class="pending" style="color:var(--crit)">${esc(p.error)}</p></div>`;
 
   const cards = [
@@ -1825,7 +2063,7 @@ function psiHtml(p){
       }).join('')}</ul>` : '';
 
   // The speed wins are the persuasive part, so they open by default.
-  return `<div class="folds" style="margin-top:38px">
+  return `<div class="folds" data-sec="speed" style="margin-top:38px">
     <h3>Speed and experience, measured by Google</h3>
     <div class="vgauges" style="margin-bottom:6px">${cards}</div>
     <p class="src" style="margin-bottom:14px">Scored by Google Lighthouse on a simulated mobile device. 90 and above is good, below 50 is poor.</p>

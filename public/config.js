@@ -10,4 +10,4 @@
        https://www.webauditnow.com/*
    Restricted that way it only works when called from your site.
    ───────────────────────────────────────────────────────────── */
-window.PSI_KEY = 'AIzaSyCl3aJfhKhNp6GAfKTeYx8PREHP5oBXa5I';
+window.PSI_KEY = '';
