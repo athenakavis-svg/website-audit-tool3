@@ -770,16 +770,14 @@ body{background:var(--paper);letter-spacing:-.003em}
   border-radius:var(--r);box-shadow:var(--shadow-soft);border-width:1px;border-color:var(--hair)}
 .fit,.recs,.mktg,.comp{border:1px solid var(--hair);background:var(--surface)}
 
-/* light headers with an accent rule, instead of six dark bars */
+/* light headers, separated by a hairline rather than six dark bars.
+   The old 44px accent tab sat on the card's rounded corner and read as
+   a stray artifact, so the colour now runs the full width of the edge. */
 .fit > header,.recs > header,.mktg > header,.comp > header{
   background:var(--surface) !important;color:var(--ink) !important;
-  border-bottom:1px solid var(--hair);padding:20px 24px 16px;position:relative}
-.fit > header::before,.recs > header::before,.mktg > header::before,.comp > header::before{
-  content:'';position:absolute;left:24px;top:0;width:44px;height:3px;border-radius:0 0 3px 3px}
-.fit > header::before{background:var(--mint-deep)}
-.recs > header::before{background:var(--mint-deep)}
-.mktg > header::before{background:var(--warn)}
-.comp > header::before{background:var(--mint-deep)}
+  border-top:3px solid var(--mint-deep);
+  border-bottom:1px solid var(--hair);padding:18px 24px 16px;position:relative}
+.mktg > header{border-top-color:var(--warn)}
 .fit > header h3,.recs > header h3,.mktg > header h3,.comp > header h3{
   font-size:1.18rem;font-weight:800;letter-spacing:-.025em}
 .fit > header p,.recs > header p,.mktg > header p,.comp > header p{
@@ -836,14 +834,12 @@ details.fold{border-bottom:1px solid var(--hair)}
   .secnav{top:48px;margin:0 -20px 4px;padding:8px 20px}
   .meter{padding:22px 20px}
   .fit > header,.recs > header,.mktg > header,.comp > header{padding:17px 18px 14px}
-  .fit > header::before,.recs > header::before,.mktg > header::before,.comp > header::before{left:18px}
 }
 
 @media print{
   .secnav,.zone{display:none !important}
   .fit,.recs,.mktg,.comp,.quote,.mailer,.gcard,.takeaway,.cert,.brandbox,.byline,
   .psi-score,.repbox,.disclaimer{box-shadow:none !important}
-  .fit > header::before,.recs > header::before,.mktg > header::before,.comp > header::before{display:none}
 }
 .gate .hint{font-size:.8rem;color:var(--muted);margin-top:7px;line-height:1.5}
 
@@ -904,7 +900,7 @@ details.fold{border-bottom:1px solid var(--hair)}
   .vbtrack,.vstrack{height:7pt}
   .vmatrix{overflow:visible}
 }
-.mktg.nosite > header::before{background:var(--crit)}
+.mktg.nosite > header{border-top-color:var(--crit)}
 .nosite .grid{margin-bottom:6px}
 .nositelink{margin-top:12px}
 .nositelink button{background:0;border:0;font:inherit;font-size:.87rem;color:var(--mint-ink);
@@ -1041,3 +1037,30 @@ details.fold{border-bottom:1px solid var(--hair)}
   font-size:.68rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;
   background:var(--muted);color:#fff;border-radius:999px;padding:3px 10px;pointer-events:none}
 @media print{ .excluded{display:none !important} }
+
+/* ── Quote line: plan tier, typed-in items, a plain Remove ── */
+.pl-name{display:flex;align-items:center;gap:10px}
+.pl-cname{flex:1;min-width:0;font:inherit;font-size:.93rem;font-weight:700;
+  padding:7px 10px;border:1px solid var(--rule);border-radius:7px;background:var(--paper);color:var(--ink)}
+.pl-cblurb{display:block;width:100%;font:inherit;font-size:.82rem;margin:6px 0 2px;
+  padding:6px 10px;border:1px solid var(--rule);border-radius:7px;background:var(--paper);color:var(--ink-3)}
+.pl-cname:focus,.pl-cblurb:focus{outline:none;border-color:var(--mint-deep);background:#fff}
+.pl-cname::placeholder,.pl-cblurb::placeholder{color:var(--muted);font-weight:400}
+
+.pl-tierrow{display:flex;align-items:center;gap:8px;margin:2px 0 7px}
+.pl-tier{font:inherit;font-size:.84rem;padding:6px 8px;border:1px solid var(--rule);
+  border-radius:6px;background:var(--paper);color:var(--ink);max-width:260px}
+.pl-tier:focus{outline:none;border-color:var(--mint-deep);background:#fff}
+
+/* a word beats a bare x next to a multiplication sign */
+.pl-rm{margin-left:auto;background:0;border:0;font:inherit;font-size:.78rem;font-weight:600;
+  color:var(--muted);cursor:pointer;padding:3px 7px;border-radius:6px;flex:none}
+.pl-rm:hover{background:rgba(214,64,64,.1);color:var(--crit)}
+
+/* book a call */
+.cta-book{display:inline-block;background:var(--ink);color:#fff !important;text-decoration:none;
+  font-weight:700;font-size:.88rem;padding:10px 20px;border-radius:999px}
+.cta-book:hover{background:var(--mint-deep);color:var(--ink) !important}
+.cta-book.off{background:var(--surface-2);color:var(--ink-3) !important}
+@media print{ .cta-book{background:none !important;color:#111 !important;
+  border:1pt solid #111;border-radius:3pt;padding:5pt 10pt;font-size:9pt} }

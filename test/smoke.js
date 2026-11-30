@@ -110,6 +110,12 @@ const check = (name, ok, extra) => {
     check('pitch panel built', !!d.getElementById('pitchCount'));
     check('quote rendered', !!d.querySelector('.quote, #quoteSlot'));
     check('email composer built', !!d.getElementById('mBody'));
+    if (process.env.DEBUG_FIT){
+      const fit = d.querySelector('.fit');
+      console.log('        .fit prev sibling:', fit && fit.previousElementSibling
+        ? fit.previousElementSibling.outerHTML.slice(0,200) : '(none)');
+      console.log('        .fit opens with:', fit ? fit.outerHTML.slice(0,320) : '(no .fit)');
+    }
     if (process.env.DEBUG_IDS) console.log('        ids in #report:',
       [...d.querySelectorAll('#report [id]')].map(e=>e.id).join(',') || '(none)',
       '| data-sec:', [...d.querySelectorAll('#report [data-sec]')].map(e=>e.dataset.sec).join(','));
@@ -139,19 +145,32 @@ const check = (name, ok, extra) => {
       search.dispatchEvent(new w.Event('input', { bubbles:true }));
     }
 
-    { const row = d.querySelector('#pCat .prow:not(.on)');
+    { // a countable product, so the quantity blanks are the ones on screen
+      d.getElementById('pShowAll').dispatchEvent(new w.MouseEvent('click', { bubbles:true }));
+      const row = d.querySelector('#pCat .prow[data-id="m365"]:not(.on)')
+               || d.querySelector('#pCat .prow:not(.on)');
       if (row) row.dispatchEvent(new w.MouseEvent('click', { bubbles:true }));
       check('a catalog row adds a quote line', !!d.querySelector('.pline'));
-      const qty = d.querySelector('.pline .pl-qty');
-      const price = d.querySelector('.pline .pl-price');
+      // scope to one known line: other suggested lines are countable too
+      const pl = d.querySelector('.pline[data-id="m365"]') || d.querySelector('.pline');
+      const qty = pl && pl.querySelector('.pl-qty');
+      const price = pl && pl.querySelector('.pl-price');
       if (qty && price){
         price.value = '9.99';
         price.dispatchEvent(new w.Event('input', { bubbles:true }));
         qty.value = '3';
         qty.dispatchEvent(new w.Event('input', { bubbles:true }));
-        const tot = d.querySelector('.pline .pl-tot');
+        const tot = pl.querySelector('.pl-tot');
         check('quantity multiplies the line total',
           !!tot && tot.textContent.includes('29.97'), tot && tot.textContent);
+        if (process.env.DEBUG_TERM){
+          const sel = pl.querySelector('.pl-term');
+          console.log('        term select value:', JSON.stringify(sel && sel.value),
+            '| defaultTerm:', typeof w.defaultTerm === 'function' ? w.defaultTerm('m365') : 'NOT GLOBAL');
+        }
+        check('term defaults to how the product is sold',
+          !/term not set/i.test(d.getElementById('ptotals').textContent),
+          d.getElementById('ptotals').textContent.trim());
         check('running total shown',
           d.getElementById('ptotals').textContent.includes('29.97'),
           d.getElementById('ptotals').textContent.trim());
@@ -170,6 +189,17 @@ const check = (name, ok, extra) => {
         check('re-including clears the mark',
           !d.querySelector('[data-sec="speed"]').classList.contains('excluded'));
       } else check('excluding a section marks it, does not delete it', false, 'no toggle');
+    }
+
+    check('tier picker shown for Microsoft 365', !!d.querySelector('.pline[data-id="m365"] .pl-tier'));
+
+    { const btn = d.getElementById('pAddCustom');
+      if (btn) btn.dispatchEvent(new w.MouseEvent('click', { bubbles:true }));
+      check('custom item adds an editable row, no dialog',
+        !!d.querySelector('.pline[data-custom] .pl-cname'));
+      const rm = d.querySelector('.pline[data-custom] .pl-rm');
+      if (rm) rm.dispatchEvent(new w.MouseEvent('click', { bubbles:true }));
+      check('a quote line can be removed', !d.querySelector('.pline[data-custom]'));
     }
 
     check('report link box is in the sidebar', !!d.getElementById('snShare'));

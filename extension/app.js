@@ -940,7 +940,7 @@ function buildEmail(opts){
       return `  - ${name}${desc}${cost}`;
     };
     chosen.forEach(p => parts.push(priceLine(
-      p.name, p.blurb, (prices[p.id] || '').trim(), (terms[p.id] || '').trim(),
+      withTier(p.id, p.name, q), p.blurb, (prices[p.id] || '').trim(), (terms[p.id] || '').trim(),
       (q.qty || {})[p.id] || 1, p.unit)));
     (q.customs || []).forEach(c => parts.push(priceLine(
       c.name, c.blurb, (c.price || '').trim(), (c.term || '').trim(), c.qty || 1, c.unit)));
@@ -1246,6 +1246,27 @@ function prospectHtml(pr, places, forGuide){
   </div>`;
 }
 
+/* Things you buy a number of. Everything else is one engagement, so a
+   quantity box there just invites "1 month at $0.00 per Quarterly". */
+const COUNTABLE = ['mailbox','domain','certificate','number','logo','user','seat'];
+const isCountable = unit => COUNTABLE.includes(String(unit || '').toLowerCase());
+
+/* How each product is normally sold, so the term is never blank. */
+const DEFAULT_TERMS = {
+  dms:'Monthly', seo:'Monthly', 'wds-wp':'One-time', 'wds-airo':'One-time',
+  logo:'One-time', care:'Monthly', wpsupport:'Monthly', payments:'Monthly'
+};
+const defaultTerm = id => DEFAULT_TERMS[id] || '1 year';
+
+/* Products sold in tiers. The guide picks one; it rides along into the
+   quote, the proposal and the email so the customer sees which plan. */
+const TIERS = {
+  m365: ['Email Essentials', 'Email Plus with Security',
+         'Secure Online Essentials', 'Secure Business Professional']
+};
+const tierOf = (id, q) => ((q && q.tier) || {})[id] || '';
+const withTier = (id, name, q) => { const t = tierOf(id, q); return t ? name + ' \u2014 ' + t : name; };
+
 const TERMS = ['One-time','Monthly','Quarterly','3 months','6 months','1 year','2 years',
   '3 years','5 years','10 years'];
 
@@ -1337,22 +1358,42 @@ function pitchPanelHtml(suggested, picked, quote, include){
   const termOpts = (v) => TERMS.map(t =>
     `<option value="${esc(t)}"${t === v ? ' selected' : ''}>${esc(t)}</option>`).join('');
 
-  const line = (id, name, unit, price, term, qty, isCustom, idx) => {
+  const line = (id, name, unit, price, term, qty, isCustom, idx, tier, blurb) => {
     const tot = isCustom
       ? (parseMoney(price) === null ? null : parseMoney(price) * Math.max(1, parseInt(qty,10) || 1))
       : lineTotal(q, id);
+    const countable = isCustom || isCountable(unit);
+    const n = Math.max(1, parseInt(qty, 10) || 1);
     return `<div class="pline" data-id="${esc(id)}"${isCustom ? ` data-custom="${idx}"` : ''}>
-      <div class="pl-name">${esc(name)}</div>
+      <div class="pl-name">${isCustom
+        ? `<input class="pl-cname" type="text" value="${esc(name === 'Custom item' ? '' : name)}"
+                 placeholder="What are you quoting?" aria-label="Product or service name">`
+        : esc(name)}
+        <button type="button" class="pl-rm" title="Remove from the pitch"
+                aria-label="Remove ${esc(name)} from the pitch">Remove</button>
+      </div>
+      ${isCustom ? `<input class="pl-cblurb" type="text" value="${esc(blurb || '')}"
+             placeholder="One line the customer will read (optional)"
+             aria-label="Description">` : ''}
+      ${(TIERS[id] || []).length ? `
+      <div class="pl-tierrow">
+        <span class="pl-lbl">Plan</span>
+        <select class="pl-tier" aria-label="Plan">
+          <option value="">pick a plan</option>
+          ${TIERS[id].map(t => `<option${t === tier ? ' selected' : ''}>${esc(t)}</option>`).join('')}
+        </select>
+      </div>` : ''}
       <div class="pl-fields">
-        <span class="pl-lbl">×</span>
-        <input class="pl-qty" type="text" inputmode="numeric" value="${esc(String(qty || 1))}" aria-label="Quantity">
-        <span class="pl-unit" data-base="${esc(unit || 'item')}">${esc(plural(unit || 'item', Math.max(1, parseInt(qty,10) || 1)))}</span>
-        <span class="pl-lbl">at</span>
-        <input class="pl-price" type="text" value="${esc(price || '')}" placeholder="$0.00" aria-label="Price">
-        <span class="pl-lbl">per</span>
-        <select class="pl-term" aria-label="Term"><option value="">term</option>${termOpts(term)}</select>
-        <span class="pl-tot">${tot === null ? '' : money(tot)}</span>
-        <button type="button" class="pl-rm" aria-label="Remove">&times;</button>
+        ${countable ? `
+        <input class="pl-qty" type="text" inputmode="numeric" value="${esc(String(n))}" aria-label="How many">
+        <span class="pl-unit" data-base="${esc(unit || 'item')}">${esc(plural(unit || 'item', n))}</span>
+        <span class="pl-lbl">at</span>` : ''}
+        <input class="pl-price" type="text" value="${esc(price || '')}" placeholder="$0.00"
+               aria-label="Price">
+        ${countable ? '<span class="pl-lbl">each,</span>' : ''}
+        <span class="pl-lbl">${countable ? 'billed' : 'per'}</span>
+        <select class="pl-term" aria-label="Term"><option value="">pick a term</option>${termOpts(term)}</select>
+        <span class="pl-tot">${tot === null || !countable || n < 2 ? '' : money(tot)}</span>
       </div>
     </div>`;
   };
@@ -1360,10 +1401,10 @@ function pitchPanelHtml(suggested, picked, quote, include){
   const lines = sel.map(id => {
     const p = PRODUCTS.find(x => x.id === id);
     if (!p) return '';
-    return line(id, p.name, p.unit, (q.prices||{})[id], (q.terms||{})[id], (q.qty||{})[id] || 1, false);
+    return line(id, p.name, p.unit, (q.prices||{})[id], (q.terms||{})[id], (q.qty||{})[id] || 1, false, null, tierOf(id, q));
   }).join('')
   + customs.map((c, i) => line('custom' + i, c.name || 'Custom item', c.unit || 'item',
-      c.price, c.term, c.qty || 1, true, i)).join('');
+      c.price, c.term, c.qty || 1, true, i, '', c.blurb)).join('');
 
   const totals = quoteTotals(sel, q, customs);
 
@@ -1467,7 +1508,7 @@ function quoteHtml(ids, quote, author){
     </div>`;
   };
 
-  const lines = chosen.map(p => row(p.name, p.blurb, prices[p.id], terms[p.id], qty[p.id] || 1, p.unit))
+  const lines = chosen.map(p => row(withTier(p.id, p.name, q), p.blurb, prices[p.id], terms[p.id], qty[p.id] || 1, p.unit))
     .concat(customs.map(c => row(c.name, c.blurb, c.price, c.term, c.qty || 1, c.unit)))
     .join('');
 
@@ -1890,13 +1931,13 @@ function fitHtml(d, psi, places, author){
       ${x.key === 'design' && builder ? `<p class="src">Detected platform: ${esc(builder.name)}.</p>` : ''}
       ${c.caveat ? `<p class="src">${esc(c.caveat)}</p>` : ''}
       <div class="cta">
-        <a href="${esc(c.url)}" target="_blank" rel="noopener">See what's included</a>
+        ${bookCta(author)}
         <span>Ask your ${esc(roleWord(author))} for current pricing.</span>
       </div>
     </div>`;
   }).join('');
 
-  return `<div class="fit">
+  return `<div class="fit" data-sec="fit">
     <header>
       <h3>Where we would start</h3>
       <p>Based on what this scan found, matched to services that address it.</p>
@@ -1905,6 +1946,21 @@ function fitHtml(d, psi, places, author){
     ${wdsAlways}
     <div class="fitnote">These suggestions come from an automated scan and are a starting point for a conversation, not a quote, a commitment or a guarantee of results. GoDaddy services are provided by GoDaddy under their own terms; this report is independent and is not a GoDaddy product or offer.</div>
   </div>`;
+}
+
+/* The call-to-action. Uses the scheduling link from sign-in when there is
+   one, and falls back to email, then to plain words, so a customer-facing
+   report never shows a button that goes nowhere. */
+function bookCta(author, label){
+  const a = author || {};
+  const text = label || 'Book a call';
+  const url = (a.booking || '').trim();
+  if (/^https?:\/\//i.test(url))
+    return `<a class="cta-book" href="${esc(url)}" target="_blank" rel="noopener">${esc(text)}</a>`;
+  if ((a.email || '').trim())
+    return `<a class="cta-book" href="mailto:${esc(a.email.trim())}?subject=${
+      encodeURIComponent('Time to talk through my website report')}">${esc(text)}</a>`;
+  return `<span class="cta-book off">${esc(text)}</span>`;
 }
 
 /* ── Deeper SEO detail ────────────────────────────────────────────────── */

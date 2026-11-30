@@ -176,7 +176,13 @@ let lastPsi = null;
 let lastPlaces = null;
 let suggested = {};
 let picked = new Set();
-let quote = { prices:{}, terms:{}, qty:{}, customs:[], intro:'', total:'' };
+
+/* Every product that lands in the quote starts on the term it is normally
+   sold on, so no line ever shows a blank term. */
+function seedTerms(ids){
+  ids.forEach(id => { if (!quote.terms[id]) quote.terms[id] = defaultTerm(id); });
+}
+let quote = { prices:{}, terms:{}, qty:{}, tier:{}, customs:[], intro:'', total:'' };
 let exportMode = 'report';
 let include = defaultInclude();
 let mail = { scenario:'call', tone:'warm', length:'standard',
@@ -271,7 +277,7 @@ $('#pform').addEventListener('submit', async e => {
   $('#status').classList.add('on');
   $('#statusText').textContent = 'Checking domains and listings\u2026';
   lastAudit = null; lastPsi = null; lastPlaces = null; lastCrawl = null;
-  picked = new Set(); quote = { prices:{}, terms:{}, qty:{}, customs:[], intro:'', total:'' };
+  picked = new Set(); quote = { prices:{}, terms:{}, qty:{}, tier:{}, customs:[], intro:'', total:'' };
   shareLink = ''; mailEdited = false;
 
   try {
@@ -301,6 +307,7 @@ function renderProspect(pr){
   const places = lastPlaces && lastPlaces.found !== undefined ? lastPlaces : null;
   suggested = matchProspectProducts(pr, places);
   picked = new Set(Object.keys(suggested));
+  seedTerms([...picked]);
   document.title = (pr.name || 'Proposal') + ' \u2014 Website Health Check';
 
   $('#report').innerHTML =
@@ -455,6 +462,7 @@ function renderPitch(){
   const manual = [...picked].filter(id => !prevAuto.has(id));
   slot.dataset.autoIds = [...auto].join(',');
   picked = new Set([...auto, ...manual]);
+  seedTerms([...picked]);
 
   slot.innerHTML = pitchPanelHtml(suggested, picked, quote, include);
   wirePitch(slot);
@@ -468,7 +476,11 @@ function wirePitch(slot){
   /* catalog rows toggle a product on and off the quote */
   slot.querySelectorAll('.prow').forEach(btn => btn.addEventListener('click', () => {
     const id = btn.dataset.id;
-    if (picked.has(id)) picked.delete(id); else picked.add(id);
+    if (picked.has(id)) picked.delete(id);
+    else {
+      picked.add(id);
+      seedTerms([id]);
+    }
     renderPitch();
   }));
 
@@ -518,21 +530,40 @@ function wirePitch(slot){
       }
     };
     const tot = row.querySelector('.pl-tot');
+    const qtyEl = row.querySelector('.pl-qty');
     const refreshRow = () => {
       const price = isCustom ? quote.customs[+ci].price : (quote.prices[id] || '');
       const n = Math.max(1, parseInt(isCustom ? quote.customs[+ci].qty : quote.qty[id], 10) || 1);
       const p = parseMoney(price);
-      tot.textContent = p === null ? '' : money(p * n);
+      // only a countable line shows a per-line total; one of a thing needs no sum
+      if (tot) tot.textContent = (p === null || n < 2) ? '' : money(p * n);
       const unit = row.querySelector('.pl-unit');
       if (unit) unit.textContent = plural(unit.dataset.base || unit.textContent, n);
     };
 
-    row.querySelector('.pl-qty').addEventListener('input', e => {
+    if (qtyEl) qtyEl.addEventListener('input', e => {
       put('qty', e.target.value.replace(/[^0-9]/g, '') || '1'); refreshRow(); recalc(); });
     row.querySelector('.pl-price').addEventListener('input', e => {
       put('price', e.target.value); refreshRow(); recalc(); });
     row.querySelector('.pl-term').addEventListener('change', e => {
       put('term', e.target.value); recalc(); });
+    const cname = row.querySelector('.pl-cname');
+    if (cname) cname.addEventListener('input', e => {
+      quote.customs[+ci].name = e.target.value.slice(0, 80);
+      renderQuote();
+    });
+    const cblurb = row.querySelector('.pl-cblurb');
+    if (cblurb) cblurb.addEventListener('input', e => {
+      quote.customs[+ci].blurb = e.target.value.slice(0, 300);
+      renderQuote();
+    });
+
+    const tierEl = row.querySelector('.pl-tier');
+    if (tierEl) tierEl.addEventListener('change', e => {
+      quote.tier = quote.tier || {};
+      quote.tier[id] = e.target.value;
+      renderQuote();
+    });
     row.querySelector('.pl-rm').addEventListener('click', () => {
       if (isCustom) quote.customs.splice(+ci, 1); else picked.delete(id);
       renderPitch();
@@ -542,10 +573,11 @@ function wirePitch(slot){
   /* something we do not sell a page for */
   const add = $('#pAddCustom');
   if (add) add.addEventListener('click', () => {
-    const name = prompt('What are you quoting? (it appears on the customer\u2019s proposal)');
-    if (!name || !name.trim()) return;
-    quote.customs.push({ name: name.trim().slice(0,80), blurb:'', price:'', term:'', qty:1, unit:'item' });
+    quote.customs.push({ name:'', blurb:'', price:'', term:'', qty:1, unit:'item' });
     renderPitch();
+    const rows = document.querySelectorAll('.pline[data-custom] .pl-cname');
+    const last = rows[rows.length - 1];
+    if (last){ last.focus(); scrollToEl(last.closest('.pline')); }
   });
 
   /* which blocks the customer sees */
@@ -726,6 +758,9 @@ function wireSave(){
       const out = await readJson(res, 'save');
       if (out.error) throw new Error(out.error);
 
+      // never build a link out of a missing id; a /r/undefined link looks saved and is not
+      if (!out.id || typeof out.id !== 'string')
+        throw new Error('The report saved but no link came back. Try again.');
       const link = location.origin + '/r/' + out.id;
       shareLink = link;
       mailEdited = false;

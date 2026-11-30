@@ -48,14 +48,17 @@ export default async (req) => {
   const name = clean(author?.name, 80);
   if (!name) return json(400, { error: 'A name is required before saving.' });
 
-  const email = clean(author?.email, 120);
+  const title   = clean(author?.title, 60);
+  const phone   = clean(author?.phone, 40);
+  const booking = clean(author?.booking, 300);
+  const email   = clean(author?.email, 120);
   if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
     return json(400, { error: 'That email address does not look valid.' });
 
   const record = {
     version: 1,
     savedAt: new Date().toISOString(),
-    author: { name, title, email, phone },
+    author: { name, title, email, phone, booking: /^https?:\/\//i.test(booking) ? booking : '' },
     audit,
     psi: psi && !psi.error ? psi : null,
     places: places && places.found ? places : null,
