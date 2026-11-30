@@ -15,13 +15,9 @@
 <link rel="stylesheet" href="/styles.css">
 <style>#report{display:block}</style>
 </head>
-<body>
+<body class="crpage">
 
-<header class="mast">
-  <div class="wrap">
-    <div class="brand">Website Health Check</div>
-  </div>
-</header>
+<!-- Branding lives in the report header itself, so there is no separate masthead. -->
 
 <main class="wrap">
   <section id="report" aria-live="polite">
@@ -74,35 +70,48 @@ function fail(msg){
     const inc = rec.include || defaultInclude();
     const host = new URL(d.finalUrl).hostname;
 
+    const biz = (rec.prospect && rec.prospect.name) || (d.business && d.business.name) || '';
+
     $('#report').innerHTML =
-      printCoverHtml(d, rec.author, rec.savedAt) +
-      '<div class="report-head"><div>' +
-        '<h2>' + esc(host) + '</h2>' +
-        '<div class="when">Checked ' + new Date(d.scannedAt).toLocaleString() +
-          (d.platform && d.platform.detected && d.platform.detected.length
-            ? ' &middot; built on ' + esc(d.platform.detected.join(', ')) : '') +
-        '</div></div>' +
-        '<div class="actions"><button onclick="window.print()">Save as PDF</button></div>' +
-      '</div>' +
-      bylineHtml(rec.author, rec.savedAt) +
+      // The report header is itself the cover now, in print as on screen,
+      // so the separate print cover would just repeat it.
+
+      // 1. Who prepared it, what was reviewed, how to reach them
+      custHeaderHtml(d, rec.author, rec.savedAt, biz) +
+
+      // 2. The result in plain words, before any technical term appears
+      (d.noSite ? '' : execSummaryHtml(d, rec.psi, rec.places)) +
+
       (rec.prospect ? prospectHtml(rec.prospect, rec.places, false) : '') +
 
-      // 1. Where you stand, in plain terms
-      (d.noSite ? '' : auditHtml(d, 'case')) +
-      ((d.noSite && !rec.places) || !inc.marketing ? '' : marketingHtml(d, rec.places)) +
+      // 3. The score, explained, with Lighthouse kept visibly separate
+      (d.noSite || !inc.score ? '' : healthHtml(d, inc.speed ? rec.psi : null)) +
 
-      // 2. What we would do about it, and why
-      (d.noSite || !inc.fit ? '' : fitHtml(d, rec.psi, rec.places, rec.author)) +
+      // 4. Strengths before shortcomings
+      (d.noSite || inc.wins === false ? '' : winsHtml(d, inc.speed ? rec.psi : null, rec.places)) +
+
+      // 5. Opportunities, as findings the customer can act on
+      (d.noSite || !inc.fixfirst ? '' : custOppsHtml(d, rec.places, rec.products || [])) +
+
+      // 6. Online presence
+      ((d.noSite && !rec.places) || !inc.marketing ? '' : marketingHtml(d, rec.places, false)) +
+
+      // 7. Where to begin
+      (inc.quote ? actionPlanHtml(d, rec.products || [], rec.quote) : '') +
+
+      // 8. Recommended solutions, with the reasons attached
+      (d.noSite || !inc.fit ? '' : fitHtml(d, rec.psi, rec.places, rec.author, false)) +
       (inc.healthcare ? complianceHtml(d, false) : '') +
 
-      // 3. What it costs. The reasons are above, so the prices stay a clean list
+      // 9. The proposal itself
       (inc.quote ? quoteHtml(rec.products || [], rec.quote, rec.author, true) : '') +
 
-      // 4. One thing to do
-      nextStepHtml(rec.author) +
+      // 10. One closing action
+      custNextHtml(rec.author) +
 
-      // 5. Everything technical, clearly set aside
+      // 11. Everything technical, in an appendix
       (d.noSite ? '' : techHeadHtml()) +
+      (d.noSite || inc.tech === false ? '' : techProfileHtml(d)) +
       (d.noSite ? '' : auditHtml(d, 'detail')) +
       (d.noSite || !inc.seo ? '' : seoDetailHtml(d, rec.crawl)) +
       (d.noSite || !inc.setup ? '' : infraHtml(d)) +
@@ -113,7 +122,7 @@ function fail(msg){
 
     if (rec.mode === 'proposal') document.body.classList.add('proposal-mode');
     $('#report').classList.add('on');
-    buildTopNav($('#report'));
+    buildCustomerNav($('#report'));
     document.title = host + ' — Website Health Check';
   } catch (err) {
     fail(err.message || 'This report could not be loaded.');

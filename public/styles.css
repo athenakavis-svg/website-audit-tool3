@@ -1454,3 +1454,200 @@ body.has-scan .appbar{box-shadow:0 1px 0 rgba(24,35,33,.04)}
 .opp > footer,.pitch > footer{background:transparent;color:inherit;padding:11px 0 0;margin:0}
 .opp > footer{border-top:1px solid var(--app-line)}
 .pitch > footer{background:var(--ink);color:#aeb6ba;padding:13px 20px 15px}
+
+/* ══════════════════════════════════════════════════════════════════════
+   CUSTOMER REPORT
+   Editorial and spacious, sharing the application's palette but not its
+   density. Wider measure, fewer dark panels, strengths before gaps.
+   ══════════════════════════════════════════════════════════════════════ */
+body.crpage{background:var(--app-bg);color:var(--app-ink)}
+body.crpage #report{max-width:1120px;margin:0 auto;padding:0 clamp(18px,4vw,36px) 80px}
+
+/* sticky anchor bar */
+.crnav{position:sticky;top:0;z-index:40;background:rgba(255,255,255,.97);
+  backdrop-filter:saturate(180%) blur(8px);border-bottom:1px solid var(--app-line)}
+.crnav-in{max-width:1120px;margin:0 auto;padding:0 clamp(18px,4vw,36px);
+  display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+.crnav-in::-webkit-scrollbar{display:none}
+.crnav a{font-size:.89rem;font-weight:600;color:var(--app-ink2);text-decoration:none;
+  padding:15px 14px;white-space:nowrap;border-bottom:2px solid transparent}
+.crnav a:hover{color:var(--app-ink)}
+.crnav a.here{color:var(--app-ink);border-bottom-color:var(--app-accent);font-weight:700}
+[data-sec]{scroll-margin-top:72px}
+
+/* header */
+.crhead{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,.9fr);
+  gap:clamp(24px,4vw,56px);align-items:start;padding:clamp(36px,6vw,64px) 0 clamp(28px,4vw,44px)}
+.crbrand{font-size:.78rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--app-accent);display:flex;align-items:center;gap:10px}
+.crbrand span{font-weight:600;letter-spacing:.04em;color:var(--app-ink2);text-transform:none;
+  font-size:.74rem;border-left:1px solid var(--app-line);padding-left:10px}
+.crhead h1{font-size:clamp(1.9rem,4.2vw,2.9rem);font-weight:800;letter-spacing:-.035em;
+  line-height:1.1;margin-top:16px;color:var(--app-ink)}
+.crsub{font-size:clamp(1rem,1.6vw,1.12rem);color:var(--app-ink2);margin-top:14px;
+  line-height:1.6;max-width:54ch}
+.crmeta{display:flex;flex-wrap:wrap;gap:12px 34px;margin-top:26px;padding-top:22px;
+  border-top:1px solid var(--app-line)}
+.crmeta dt{font-size:.7rem;font-weight:800;letter-spacing:.07em;text-transform:uppercase;
+  color:var(--app-ink2)}
+.crmeta dd{font-size:.98rem;font-weight:700;color:var(--app-ink);margin-top:3px;
+  word-break:break-word}
+
+.repcard{background:var(--app-surface);border:1px solid var(--app-line);border-radius:16px;
+  padding:22px 22px 20px}
+.rep-top{display:flex;align-items:center;gap:13px}
+.rep-av{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;flex:none;
+  background:var(--app-dark);color:#fff;font-size:1rem;font-weight:800;letter-spacing:.02em}
+.rep-n{display:block;font-size:1rem;font-weight:800;color:var(--app-ink);line-height:1.25}
+.rep-t{display:block;font-size:.82rem;color:var(--app-ink2);margin-top:2px}
+.rep-c{list-style:none;margin:16px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.rep-c a{font-size:.89rem;color:var(--app-ink2);text-decoration:none;word-break:break-word}
+.rep-c a:hover{color:var(--app-accent)}
+.repcard .cta-book{display:block;text-align:center;margin-top:18px;background:var(--app-dark)}
+.repcard .cta-book:hover{background:var(--app-accent);color:#fff !important}
+.rep-pdf{width:100%;margin-top:9px;font:inherit;font-size:.86rem;font-weight:600;cursor:pointer;
+  background:0;border:1px solid var(--app-line);border-radius:999px;padding:10px;color:var(--app-ink2)}
+.rep-pdf:hover{border-color:var(--app-accent);color:var(--app-accent)}
+
+/* executive summary */
+.crsum{background:var(--app-surface);border:1px solid var(--app-line);border-left:4px solid var(--app-accent);
+  border-radius:14px;padding:clamp(22px,3vw,30px);margin-bottom:clamp(34px,5vw,52px)}
+.crsum p{font-size:clamp(1.02rem,1.7vw,1.18rem);line-height:1.65;color:var(--app-ink);max-width:68ch}
+.crsum-n{font-size:.92rem !important;color:var(--app-ink2) !important;margin-top:12px}
+
+.crsec{margin-bottom:clamp(40px,6vw,66px)}
+.crsec > h2{font-size:clamp(1.3rem,2.6vw,1.7rem);font-weight:800;letter-spacing:-.03em;
+  color:var(--app-ink);margin-bottom:8px}
+.crlead{font-size:1rem;color:var(--app-ink2);line-height:1.6;max-width:66ch;margin-bottom:22px}
+
+/* score */
+.crscore{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(20px,3vw,38px);
+  align-items:center;background:var(--app-surface);border:1px solid var(--app-line);
+  border-radius:16px;padding:clamp(22px,3vw,32px);margin-bottom:20px}
+.crs-num{display:flex;align-items:baseline;gap:4px;flex-wrap:wrap}
+.crs-v{font-size:clamp(3rem,7vw,4.4rem);font-weight:800;letter-spacing:-.05em;line-height:1}
+.crs-d{font-size:1.2rem;font-weight:700;color:var(--app-ink2)}
+.crs-g{flex-basis:100%;font-size:.78rem;font-weight:800;letter-spacing:.07em;text-transform:uppercase;
+  color:var(--app-ink2);margin-top:6px}
+.crs-num.good .crs-v{color:var(--app-ok)} .crs-num.mid .crs-v{color:var(--app-warn)}
+.crs-num.bad .crs-v{color:var(--app-bad)}
+.crs-say p{font-size:clamp(1rem,1.7vw,1.15rem);line-height:1.6;color:var(--app-ink);max-width:52ch}
+.crs-note{font-size:.86rem !important;color:var(--app-ink2) !important;margin-top:10px}
+
+.crbars{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:16px}
+.crbar{background:var(--app-surface);border:1px solid var(--app-line);border-radius:12px;padding:16px 18px}
+.crbar-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.crbar-h span{font-size:.93rem;font-weight:700;color:var(--app-ink)}
+.crbar-h b{font-size:.95rem;font-weight:800;color:var(--app-ink);white-space:nowrap}
+.crbar-h i{font-size:.78rem;font-weight:600;color:var(--app-ink2);font-style:normal}
+.crbar-t{height:8px;border-radius:99px;background:var(--app-line);overflow:hidden;margin:10px 0 9px}
+.crbar-t i{display:block;height:100%;border-radius:99px;background:var(--app-ok)}
+.crbar-t i.mid{background:var(--app-warn)} .crbar-t i.bad{background:var(--app-bad)}
+.crbar p{font-size:.86rem;color:var(--app-ink2);line-height:1.5}
+
+.crlh{margin-top:24px;padding-top:22px;border-top:1px solid var(--app-line)}
+.crlh h3{font-size:1rem;font-weight:800;color:var(--app-ink)}
+.crlh-n{font-size:.88rem;color:var(--app-ink2);margin-top:5px;max-width:62ch;line-height:1.55}
+.crlh-g{display:flex;gap:12px;flex-wrap:wrap;margin-top:14px}
+.crlh-t{background:var(--app-surface);border:1px solid var(--app-line);border-radius:12px;
+  padding:14px 20px;text-align:center;min-width:132px}
+.crlh-t .v{display:block;font-size:1.7rem;font-weight:800;letter-spacing:-.03em;color:var(--app-ink)}
+.crlh-t .v.good{color:var(--app-ok)} .crlh-t .v.mid{color:var(--app-warn)}
+.crlh-t .v.bad{color:var(--app-bad)}
+.crlh-t .l{display:block;font-size:.8rem;color:var(--app-ink2);margin-top:4px}
+
+/* opportunities */
+.cropps{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.cropp{background:var(--app-surface);border:1px solid var(--app-line);border-radius:14px;
+  padding:20px 21px;display:flex;flex-direction:column;gap:13px}
+.cropp h3{font-size:1.05rem;font-weight:800;letter-spacing:-.02em;color:var(--app-ink);line-height:1.3}
+.cropp-k{display:block;font-size:.68rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--app-ink2);margin-bottom:4px}
+.cropp-r p{font-size:.92rem;line-height:1.6;color:var(--app-ink)}
+.cropp-svc{font-size:.86rem;color:var(--app-ink2);padding-top:11px;margin-top:auto;
+  border-top:1px solid var(--app-line)}
+.cropp-svc b{color:var(--app-accent)}
+
+/* action plan */
+.crplan{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.crplan li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:start;
+  background:var(--app-surface);border:1px solid var(--app-line);border-radius:14px;padding:19px 21px}
+.crplan-w{font-size:.7rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;
+  color:#fff;background:var(--app-dark);border-radius:99px;padding:6px 13px;white-space:nowrap}
+.crplan li h3{font-size:1.02rem;font-weight:800;color:var(--app-ink);letter-spacing:-.02em}
+.crplan li p{font-size:.93rem;color:var(--app-ink2);line-height:1.6;margin-top:5px;max-width:64ch}
+.crplan-n{font-size:.88rem;color:var(--app-ink2);margin-top:12px}
+
+/* next steps */
+.crnext{background:var(--app-surface);border:1px solid var(--app-line);border-radius:18px;
+  padding:clamp(26px,4vw,40px);margin:clamp(40px,6vw,60px) 0}
+.crnext h2{font-size:clamp(1.3rem,2.6vw,1.8rem);font-weight:800;letter-spacing:-.03em;color:var(--app-ink)}
+.crnext > p{font-size:1.02rem;color:var(--app-ink2);line-height:1.65;margin-top:12px;max-width:62ch}
+.crnext-a{display:flex;align-items:center;gap:22px;flex-wrap:wrap;margin-top:24px}
+.crnext .cta-book{background:var(--app-dark);font-size:.95rem;padding:14px 30px}
+.crnext .cta-book:hover{background:var(--app-accent);color:#fff !important}
+.crnext-c{display:flex;flex-direction:column;gap:3px}
+.crnext-n{font-size:.92rem;font-weight:700;color:var(--app-ink)}
+.crnext-c a{font-size:.88rem;color:var(--app-ink2);text-decoration:none}
+.crnext-c a:hover{color:var(--app-accent)}
+
+@media (max-width:820px){
+  .crhead{grid-template-columns:1fr;gap:26px}
+  .crscore{grid-template-columns:1fr;gap:16px}
+  .crplan li{grid-template-columns:1fr;gap:10px}
+  .crplan-w{justify-self:start}
+}
+@media print{
+  .crnav{display:none !important}
+  .rep-pdf{display:none !important}
+  .crhead{grid-template-columns:1fr 1fr;padding:0 0 14pt;break-inside:avoid}
+  .crsum,.crscore,.crbar,.cropp,.crplan li,.crnext{break-inside:avoid;page-break-inside:avoid}
+  .crnext{border:1pt solid #111}
+}
+/* cards size to their content rather than stretching to the tallest */
+.cropps,.crbars,.cropps > *{align-items:start}
+.cropps{align-items:start}
+.cropp{height:auto}
+.cropp-svc{margin-top:4px}
+/* The nav sits inside the old .wrap container, which was sizing to its
+   widest child and pushing the layout viewport past the phone's width. */
+body.crpage main.wrap{max-width:none;width:100%;min-width:0;padding:0}
+body.crpage .crnav{width:100%;max-width:100%}
+body.crpage .crnav-in{min-width:0;max-width:1120px}
+body.crpage .crnav a{flex:0 0 auto}
+
+/* The customer PDF uses the on-page header as its cover; the booking link
+   still needs to be readable on paper, where a button is useless. */
+@media print{
+  body.crpage .crhead{break-after:avoid}
+  body.crpage .cta-book{background:none !important;color:#111 !important;
+    border:1pt solid #111;border-radius:3pt;padding:5pt 10pt;font-size:9.5pt}
+  body.crpage .cta-book[href^="http"]::after{content:' (' attr(href) ')';
+    font-weight:400;font-size:8pt;color:#555}
+  body.crpage .repcard{break-inside:avoid}
+}
+
+/* ── Include-in-report control, on the block it governs ── */
+.secinc{display:flex;align-items:center;gap:9px;margin:0 0 12px;padding:7px 12px;
+  border:1px solid var(--app-line);border-radius:999px;background:var(--app-surface);
+  cursor:pointer;width:max-content;max-width:100%;font-size:.78rem}
+.secinc input{width:15px;height:15px;accent-color:var(--app-accent);margin:0;flex:none}
+.secinc-t{font-weight:700;color:var(--app-ink2);white-space:nowrap}
+.secinc.on .secinc-t{color:var(--app-accent)}
+.secinc-n{color:var(--app-ink2);border-left:1px solid var(--app-line);padding-left:9px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.secinc:hover{border-color:var(--app-accent)}
+/* an excluded block stays fully readable to the guide; only the tag marks it */
+.excluded{opacity:1}
+.excluded::before{content:"Hidden from the customer";background:var(--app-ink2)}
+.excluded > *:not(.secinc){opacity:.55}
+@media print{ .secinc{display:none !important} }
+/* the share control in the toolbar */
+.ab-link{display:flex;align-items:center;gap:7px;min-width:0}
+.ab-link .tn-save{font-size:.84rem;padding:9px 16px;background:var(--app-accent);color:#fff;
+  box-shadow:none}
+.ab-link .tn-save:hover{background:var(--app-dark);box-shadow:none}
+.ab-link .tn-lnk{max-width:190px;font-size:.74rem}
+.ab-link .tn-copy{background:var(--app-dark)}
+.ab-link .tn-open{border-color:var(--app-line) !important;color:var(--app-ink2)}
+@media (max-width:1100px){ .ab-link .tn-lnk{max-width:120px} }

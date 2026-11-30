@@ -399,8 +399,10 @@ function applyIncludeMarks(root, inc){
    box swaps from its waiting state to the link itself in place. */
 function showShareLink(url){
   if (!document.getElementById('gate')) return;
-  const act = document.getElementById('tnAct');
-  if (act){ act.innerHTML = shareLinkBarHtml(url); wireShareBar(act); }
+  ['tnAct','abLink'].forEach(id => {
+    const act = document.getElementById(id);
+    if (act){ act.hidden = false; act.innerHTML = shareLinkBarHtml(url); wireShareBar(act); }
+  });
   const box = document.getElementById('snShare');
   if (!box) return;
   box.hidden = false;
@@ -1469,18 +1471,36 @@ const TERMS = ['One-time','Monthly','Quarterly','3 months','6 months','1 year','
 
 /* Which blocks the customer is allowed to see. The disclaimer is not here on
    purpose: it is not optional. */
+/* Everything the scan gathered is included to start with. Untick to keep a
+   section out of the customer's link and PDF; the guide keeps seeing it
+   either way, marked as excluded. */
 const SECTIONS = [
-  { key:'quote',       label:'Proposal and pricing',   on:true },
-  { key:'recommended', label:'Recommended products',   on:true },
-  { key:'score',       label:'Score and breakdown',    on:true },
-  { key:'fixfirst',    label:'What to fix first',      on:true },
-  { key:'fit',         label:'Where we would start',   on:true },
-  { key:'marketing',   label:'Marketing gaps',         on:true },
-  { key:'healthcare',  label:'Healthcare note',        on:true },
-  { key:'seo',         label:'Search engine detail',   on:false },
-  { key:'setup',       label:'Hosting and technology', on:false },
-  { key:'speed',       label:'Speed and Core Web Vitals', on:true },
-  { key:'detail',      label:'Full finding list',      on:false }
+  { key:'quote',       label:'Proposal and pricing',      on:true,
+    note:'The products you quoted, with prices and terms' },
+  { key:'score',       label:'Health score and breakdown', on:true,
+    note:'The overall score and the four areas' },
+  { key:'fixfirst',    label:'Where there is room to improve', on:true,
+    note:'The findings, written for the customer' },
+  { key:'fit',         label:'Recommended solutions',     on:true,
+    note:'Why each service was suggested' },
+  { key:'marketing',   label:'Online presence',           on:true,
+    note:'Google listing, social, blog, archive comparison' },
+  { key:'healthcare',  label:'Healthcare email note',     on:true,
+    note:'Only appears for healthcare businesses' },
+  { key:'speed',       label:'Speed, measured by Google', on:true,
+    note:'Lighthouse scores and the biggest wins' },
+  { key:'seo',         label:'Search engine detail',      on:true,
+    note:'Page-by-page table, metadata, indexing' },
+  { key:'setup',       label:'Hosting and technology',    on:true,
+    note:'Platform, host, DNS, certificate, stack' },
+  { key:'detail',      label:'Full finding list',         on:true,
+    note:'Every check, grouped and expandable' },
+  { key:'recommended', label:'Product summary list',      on:true,
+    note:'A plain list of the recommended products' },
+  { key:'tech',        label:'What they already have',    on:false,
+    note:'Platform, host, registrar, email, certificate and tools. Off by default: it is mostly useful to you, not to them.' },
+  { key:'wins',        label:'What is working well',      on:true,
+    note:'The verified strengths, shown before the gaps' }
 ];
 function defaultInclude(){
   const o = {};
@@ -1870,7 +1890,7 @@ function infraHtml(d){
 
 /* ── Marketing opportunities ──
    Each item names the gap in the customer's language and what service closes it. */
-function marketingHtml(d, places){
+function marketingHtml(d, places, forGuide){
   const social = d.social || { count:0, platforms:[], profiles:[], missingCore:['Facebook','Instagram'], hasAny:false };
   const ux = d.ux, bl = d.blog, fr = d.freshness, ar = d.archive || {};
   const items = [];
@@ -2010,8 +2030,10 @@ function marketingHtml(d, places){
 
   return `<div class="mktg" data-sec="marketing">
     <header>
-      <h3>Where marketing is leaking</h3>
-      <p>Gaps outside the website itself, and what closes each one.</p>
+      <h3>${forGuide === false ? 'Your online presence' : 'Where marketing is leaking'}</h3>
+      <p>${forGuide === false
+        ? 'How the business shows up beyond the website itself, and where there may be room to build on it.'
+        : 'Gaps outside the website itself, and what closes each one.'}</p>
     </header>
     <div class="items">
       ${repStrip}
@@ -2038,7 +2060,7 @@ async function fetchPlaces(business){
    Scores three services against the findings and writes a tailored pitch for the
    top one or two. Copy is original; service details are paraphrased from the
    public product pages. Nothing here is a quote or a commitment. */
-function fitHtml(d, psi, places, author){
+function fitHtml(d, psi, places, author, forGuide){
   const seo = d.seo, ux = d.ux, fr = d.freshness, bl = d.blog;
   const social = d.social || { hasAny:false, missingCore:[], platforms:[] };
   const ar = d.archive || {};
@@ -2184,17 +2206,19 @@ function fitHtml(d, psi, places, author){
         x.key === 'design' && onOtherBuilder ? ' ' + esc(c.migrate) : ''}</div>
       ${x.key === 'design' && builder ? `<p class="src">Detected platform: ${esc(builder.name)}.</p>` : ''}
       ${c.caveat ? `<p class="src">${esc(c.caveat)}</p>` : ''}
-      <div class="cta">
+      ${forGuide === false ? `<div class="cta">
         ${bookCta(author)}
         <span>Ask your ${esc(roleWord(author))} for current pricing.</span>
-      </div>
+      </div>` : ''}
     </div>`;
   }).join('');
 
   return `<div class="fit" data-sec="fit">
     <header>
-      <h3>Where we would start</h3>
-      <p>Based on what this scan found, matched to services that address it.</p>
+      <h3>${forGuide === false ? 'Recommended solutions' : 'Where we would start'}</h3>
+      <p>${forGuide === false
+        ? 'Suggested by the review, matched to what it found. Nothing here is ordered or agreed.'
+        : 'Based on what this scan found, matched to services that address it.'}</p>
     </header>
     ${cards}
     ${wdsAlways}
@@ -2252,6 +2276,53 @@ const NAV_GROUPS = [
   { key:'suggest', label:'What we suggest',secs:['fit','healthcare','quote','nextstep'] },
   { key:'tech',    label:'Technical detail',secs:['techhead','detail','seo','setup','speed'] }
 ];
+
+/* The customer gets a flat anchor bar, not grouped menus: five destinations,
+   each omitted when the section is not in this report. */
+const CR_NAV = [
+  { sec:'health',  label:'Overview' },
+  { sec:'opps',    label:'Opportunities' },
+  { sec:'fit',     label:'Recommendations' },
+  { sec:'quote',   label:'Proposal' },
+  { sec:'techhead',label:'Technical details' }
+];
+
+function buildCustomerNav(reportEl){
+  if (!reportEl) return;
+  document.querySelectorAll('.crnav').forEach(n => n.remove());
+  const items = CR_NAV.filter(i => reportEl.querySelector(`[data-sec="${i.sec}"]`));
+  if (items.length < 2) return;
+  items.forEach(i => {
+    const el = reportEl.querySelector(`[data-sec="${i.sec}"]`);
+    if (el && !el.id) el.id = 'cr-' + i.sec;
+  });
+  const nav = document.createElement('nav');
+  nav.className = 'crnav';
+  nav.setAttribute('aria-label', 'Report sections');
+  nav.innerHTML = `<div class="crnav-in">${items.map(i =>
+    `<a href="#${esc(reportEl.querySelector(`[data-sec="${i.sec}"]`).id)}"
+        data-target="${esc(i.sec)}">${esc(i.label)}</a>`).join('')}</div>`;
+  reportEl.parentNode.insertBefore(nav, reportEl);
+
+  nav.querySelectorAll('a').forEach(a => a.addEventListener('click', e => {
+    e.preventDefault();
+    const t = document.getElementById(a.getAttribute('href').slice(1));
+    if (t) scrollToEl(t);
+  }));
+
+  if ('IntersectionObserver' in window){
+    const seen = new Set();
+    const io = new IntersectionObserver(entries => {
+      entries.forEach(en => en.isIntersecting ? seen.add(en.target.dataset.sec)
+                                              : seen.delete(en.target.dataset.sec));
+      let active = null;
+      items.forEach(i => { if (seen.has(i.sec) && !active) active = i.sec; });
+      nav.querySelectorAll('a').forEach(a =>
+        a.classList.toggle('here', a.dataset.target === active));
+    }, { rootMargin: '-80px 0px -60% 0px' });
+    items.forEach(i => io.observe(reportEl.querySelector(`[data-sec="${i.sec}"]`)));
+  }
+}
 const NAV_NAMES = {
   pitch:'What to pitch', mailer:'Follow-up email',
   score:'Your score', fixfirst:'Fix these first', marketing:'Where marketing is leaking',
@@ -2350,24 +2421,6 @@ function techHeadHtml(){
   </div>`;
 }
 
-/* The page should end with one action, in plain words. */
-function nextStepHtml(author){
-  const a = author || {};
-  const name = (a.name || '').split(' ')[0] || 'your representative';
-  const ways = [];
-  if ((a.email || '').trim()) ways.push(`email ${esc(a.email.trim())}`);
-  if ((a.phone || '').trim()) ways.push(`call ${esc(a.phone.trim())}`);
-  return `<div class="nextstep" data-sec="nextstep">
-    <h3>What happens next</h3>
-    <p>Nothing here is automatic and nothing is ordered. The next step is a short
-       conversation with ${esc(name)} about which of these matter most to you,
-       and what each one costs today.</p>
-    <div class="ns-act">
-      ${bookCta(a, 'Book a time to talk')}
-      ${ways.length ? `<span class="ns-or">or ${ways.join(', or ')}</span>` : ''}
-    </div>
-  </div>`;
-}
 
 /* What to say, and what to ask. Presentation only: these never affect which
    products the scan suggests, and an opportunity with no evidence gets no
@@ -2594,8 +2647,8 @@ function winsHtml(d, psi, places){
   if (st.hasStore) w.push(['Already selling online', 'A store is live on the site']);
 
   if (!w.length) return '';
-  return `<section class="ovsec" data-sec="wins">
-    <h3>What is working well</h3>
+  return `<section class="ovsec crsec" data-sec="wins">
+    <h2>What is working well</h2>
     <div class="wins">${w.slice(0, 8).map(([t, n]) => `
       <div class="win"><span class="win-t">${esc(t)}</span>
         <span class="win-n">${esc(n)}</span></div>`).join('')}</div>
@@ -2734,6 +2787,287 @@ function oppsWorkspaceHtml(suggested, picked, dismissed, state){
       <div class="opps">${rest.map(p =>
         oppCardHtml(p, null, picked, state, 'optional')).join('')}</div>
     </section>`;
+}
+
+/* An include control on the block itself, rather than a list of names in
+   another workspace. Each one says plainly where the block ends up. */
+function injectSectionToggles(root, inc){
+  if (!root) return;
+  const byKey = new Map(SECTIONS.map(s => [s.key, s]));
+  root.querySelectorAll('[data-sec]').forEach(el => {
+    if (el.closest('.topnav') || el.querySelector(':scope > .secinc')) return;
+    const key = el.dataset.sec;
+    const def = byKey.get(key);
+    if (!def) return;
+    const on = !inc || inc[key] !== false;
+    const wrap = document.createElement('label');
+    wrap.className = 'secinc' + (on ? ' on' : '');
+    wrap.innerHTML =
+      `<input type="checkbox" class="secincbox" value="${esc(key)}"${on ? ' checked' : ''}>
+       <span class="secinc-t">${on ? 'In the customer&rsquo;s report' : 'Hidden from the customer'}</span>
+       <span class="secinc-n">${esc(def.label)}</span>`;
+    el.insertBefore(wrap, el.firstChild);
+  });
+}
+
+/* ══ Customer report ═══════════════════════════════════════════════════
+   Everything below renders only from the saved record. Nothing internal
+   is read here, and nothing is invented to fill a gap. */
+
+function initials(name){
+  return String(name || '').trim().split(/\s+/).map(w => w[0] || '')
+    .join('').slice(0, 2).toUpperCase() || '?';
+}
+
+function custHeaderHtml(d, author, savedAt, business){
+  const a = author || {};
+  const host = (() => { try { return new URL(d.finalUrl).hostname.replace(/^www\./,''); }
+                        catch { return business || ''; } })();
+  const prepared = savedAt
+    ? new Date(savedAt).toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'})
+    : null;
+  const checked = d.scannedAt
+    ? new Date(d.scannedAt).toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'})
+    : null;
+
+  return `<header class="crhead" data-sec="intro">
+    <div class="crhead-main">
+      <p class="crbrand">WebAuditNow<span>Independent review</span></p>
+      <h1>Your website and digital marketing review</h1>
+      <p class="crsub">A look at ${business ? `${esc(business)}&rsquo;s` : 'your'} website, how the
+         business shows up online, and where there may be room to grow.</p>
+      <dl class="crmeta">
+        ${host ? `<div><dt>Website reviewed</dt><dd>${esc(host)}</dd></div>` : ''}
+        ${checked ? `<div><dt>Reviewed on</dt><dd>${esc(checked)}</dd></div>` : ''}
+        ${prepared && prepared !== checked ? `<div><dt>Prepared</dt><dd>${esc(prepared)}</dd></div>` : ''}
+      </dl>
+    </div>
+
+    <aside class="repcard">
+      <div class="rep-top">
+        <span class="rep-av" aria-hidden="true">${esc(initials(a.name))}</span>
+        <div>
+          <span class="rep-n">${esc(a.name || 'Your representative')}</span>
+          ${a.title ? `<span class="rep-t">${esc(a.title)}</span>` : ''}
+        </div>
+      </div>
+      <ul class="rep-c">
+        ${a.email ? `<li><a href="mailto:${esc(a.email)}">${esc(a.email)}</a></li>` : ''}
+        ${a.phone ? `<li><a href="tel:${esc(a.phone.replace(/[^0-9+]/g,''))}">${esc(a.phone)}</a></li>` : ''}
+      </ul>
+      ${bookCta(a, 'Schedule a conversation')}
+      <button type="button" class="rep-pdf" onclick="window.print()">Save as PDF</button>
+    </aside>
+  </header>`;
+}
+
+/* Plain language, read in about ten seconds, and only ever a description of
+   what the review actually produced. */
+function execSummaryHtml(d, psi, places){
+  const s = d.score || {};
+  if (typeof s.total !== 'number') return '';
+  const strong = (s.breakdown || []).filter(b => b.score / b.max >= 0.8).map(b => b.area.toLowerCase());
+  const weak   = (s.breakdown || []).filter(b => b.score / b.max < 0.5).map(b => b.area.toLowerCase());
+
+  const opening = s.total >= 80
+    ? 'Your website has a solid foundation and does several important things well.'
+    : s.total >= 60
+      ? 'Your website works, and there are a few areas where it could be doing more for you.'
+      : 'The review found a number of areas where your website could be working harder for the business.';
+
+  const good = strong.length
+    ? ` It scored well on ${listPhrase(strong)}.`
+    : '';
+  const room = weak.length
+    ? ` There is most room to improve in ${listPhrase(weak)}.`
+    : ' Nothing stood out as needing urgent attention.';
+
+  const gr = places && places.found && places.rating
+    ? ` Your Google listing shows a ${places.rating} rating${
+        places.reviews ? ` from ${places.reviews} review${places.reviews === 1 ? '' : 's'}` : ''}.`
+    : '';
+
+  return `<section class="crsum" data-sec="summary">
+    <p>${esc(opening + good + room + gr)}</p>
+    <p class="crsum-n">The pages below explain what was found, what it may mean for your
+       business, and what we would suggest looking at first.</p>
+  </section>`;
+}
+
+function listPhrase(items){
+  if (!items.length) return '';
+  if (items.length === 1) return items[0];
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+/* The score, explained. Same number, same grade, same breakdown. */
+/* The internal verdict is written for a guide on a call. The customer gets
+   the same assessment without the sales framing. */
+function custVerdict(total){
+  if (total >= 90) return 'Your website is in good shape. The review found little that needs attention.';
+  if (total >= 80) return 'Your website has a solid foundation, with a few areas worth strengthening.';
+  if (total >= 65) return 'Your website is working, and there are some clear opportunities to get more from it.';
+  if (total >= 50) return 'The review found several areas where your website could be doing more for the business.';
+  return 'The review found a number of things worth addressing, most of them straightforward to put right.';
+}
+
+function healthHtml(d, psi){
+  const s = d.score || {};
+  if (!(s.breakdown || []).length) return '';
+  const pct = Math.round((s.total / 100) * 100);
+  const tone = s.total >= 80 ? 'good' : s.total >= 60 ? 'mid' : 'bad';
+
+  const lh = (psi && psi.scores) || {};
+  const lhTiles = [];
+  if (lh.performance !== null && lh.performance !== undefined)
+    lhTiles.push(['Speed on mobile', lh.performance]);
+  if (lh.seo !== null && lh.seo !== undefined) lhTiles.push(['Technical SEO', lh.seo]);
+  if (lh.accessibility !== null && lh.accessibility !== undefined)
+    lhTiles.push(['Accessibility', lh.accessibility]);
+
+  return `<section class="crsec" data-sec="health">
+    <h2>How your website is performing</h2>
+    <div class="crscore">
+      <div class="crs-num ${tone}">
+        <span class="crs-v">${s.total}</span><span class="crs-d">/100</span>
+        <span class="crs-g">Grade ${esc(s.grade)}</span>
+      </div>
+      <div class="crs-say">
+        <p>${esc(custVerdict(s.total))}</p>
+        <p class="crs-note">This is the WebAuditNow score, our own measure across the four
+           areas below. It is not a Google score and it does not predict where you rank.</p>
+      </div>
+    </div>
+
+    <div class="crbars">
+      ${s.breakdown.map(b => {
+        const p = Math.round((b.score / b.max) * 100);
+        const t = p >= 80 ? 'good' : p >= 50 ? 'mid' : 'bad';
+        return `<div class="crbar">
+          <div class="crbar-h"><span>${esc(b.area)}</span>
+            <b>${b.score} <i>of ${b.max}</i></b></div>
+          <div class="crbar-t"><i class="${t}" style="width:${p}%"></i></div>
+          <p>${esc(glanceSay(b.area, b.score, b.max))}</p>
+        </div>`;
+      }).join('')}
+    </div>
+
+    ${lhTiles.length ? `<div class="crlh">
+      <h3>Measured separately by Google</h3>
+      <p class="crlh-n">These come from Google Lighthouse, which tests the page directly.
+         They are separate from the score above.</p>
+      <div class="crlh-g">${lhTiles.map(([l, v]) => `
+        <div class="crlh-t"><span class="v ${v >= 80 ? 'good' : v >= 50 ? 'mid' : 'bad'}">${v}</span>
+          <span class="l">${esc(l)}</span></div>`).join('')}</div>
+    </div>` : ''}
+  </section>`;
+}
+
+/* Opportunities, as the customer reads them: what was found, why it may
+   matter, what to do. Built from the scan's own findings, with the related
+   service named only where a trigger already linked one. */
+const WHY_IT_MATTERS = {
+  'No page title':'This is the headline people see in search results.',
+  'No meta description':'Without one, Google writes its own summary of your business.',
+  'No H1 heading':'The main subject of the page is not marked up for search engines.',
+  'No structured data':'This is what produces star ratings and business details in results.',
+  'No XML sitemap found':'Search engines have to guess which pages exist.',
+  'Not served over HTTPS':'Browsers show a security warning to every visitor.',
+  'No mobile viewport tag':'The site may not scale properly on phones.',
+  'No obvious way to make contact':'A visitor ready to get in touch has nowhere obvious to go.',
+  'No blog or news section found':'New pages are one of the steadier ways to be found for more searches.',
+  'No update dates published':'Search engines cannot tell what has changed recently.'
+};
+
+function custOppsHtml(d, places, picked){
+  const s = d.score || {};
+  const all = s.findings || [];
+  const crit = all.filter(f => f.severity === 'critical');
+  const warn = all.filter(f => f.severity === 'warn');
+  const show = (crit.length ? crit : warn).slice(0, 5);
+  if (!show.length) return '';
+
+  const linked = PRODUCTS.filter(p => (picked || []).includes(p.id));
+  /* Name a service at most once across the cards. Repeating the same one
+     under every finding reads as a sales list rather than a connection. */
+  const used = new Set();
+  const svcFor = area => {
+    const map = { SEO:['seo','dms'], UX:['wds-wp','wds-airo','care','phone'],
+                  Freshness:['care','wds-airo','wds-wp'], Blog:['dms','seo'] };
+    const ids = map[area] || [];
+    const hit = linked.find(p => ids.includes(p.id) && !used.has(p.id));
+    if (hit) used.add(hit.id);
+    return hit || null;
+  };
+
+  return `<section class="crsec" data-sec="opps">
+    <h2>Where there is room to improve</h2>
+    <p class="crlead">Each of these came directly out of the review. They are starting
+       points for a conversation, not a verdict on the business.</p>
+    <div class="cropps">${show.map(f => {
+      const svc = svcFor(f.area);
+      const why = WHY_IT_MATTERS[f.label] || f.detail;
+      return `<article class="cropp">
+        <h3>${esc(f.label)}</h3>
+        <div class="cropp-r"><span class="cropp-k">What the review found</span>
+          <p>${esc(f.detail)}</p></div>
+        ${why && why !== f.detail ? `<div class="cropp-r"><span class="cropp-k">Why it may matter</span>
+          <p>${esc(why)}</p></div>` : ''}
+        ${svc ? `<p class="cropp-svc">Related service in your proposal:
+          <b>${esc(svc.name)}</b></p>` : ''}
+      </article>`;
+    }).join('')}</div>
+  </section>`;
+}
+
+/* Where to begin, in order. Built from what the representative actually put
+   in the proposal, so it never promotes something that was not discussed. */
+function actionPlanHtml(d, picked, quote){
+  const ids = picked || [];
+  if (!ids.length) return '';
+  const chosen = PRODUCTS.filter(p => ids.includes(p.id));
+  if (!chosen.length) return '';
+  const steps = chosen.slice(0, 3);
+  const LABEL = ['First', 'Next', 'Later'];
+
+  return `<section class="crsec" data-sec="plan">
+    <h2>Where we would suggest starting</h2>
+    <p class="crlead">An order of play, not a commitment. We can change any of it
+       when we next speak.</p>
+    <ol class="crplan">${steps.map((p, i) => {
+      const t = TALK[p.id] || {};
+      return `<li>
+        <span class="crplan-w">${LABEL[i]}</span>
+        <div>
+          <h3>${esc(withTier(p.id, p.name, quote))}</h3>
+          <p>${esc(t.say || firstSentence(p.blurb))}</p>
+        </div>
+      </li>`;
+    }).join('')}</ol>
+    ${chosen.length > 3 ? `<p class="crplan-n">The remaining ${chosen.length - 3} item${
+      chosen.length - 3 === 1 ? ' is' : 's are'} in the proposal below.</p>` : ''}
+  </section>`;
+}
+
+/* A single, clear closing action. */
+function custNextHtml(author){
+  const a = author || {};
+  const first = (a.name || '').split(' ')[0] || 'your representative';
+  return `<section class="crnext" data-sec="next">
+    <h2>Let&rsquo;s discuss your next steps</h2>
+    <p>We can go through these together, work out which of them make sense for your
+       business, and confirm the options and current pricing. Nothing here is ordered,
+       and nothing is charged until you say so.</p>
+    <div class="crnext-a">
+      ${bookCta(a, 'Schedule a conversation')}
+      <div class="crnext-c">
+        <span class="crnext-n">${esc(a.name || '')}${a.title ? `, ${esc(a.title)}` : ''}</span>
+        ${a.email ? `<a href="mailto:${esc(a.email)}">${esc(a.email)}</a>` : ''}
+        ${a.phone ? `<a href="tel:${esc(a.phone.replace(/[^0-9+]/g,''))}">${esc(a.phone)}</a>` : ''}
+      </div>
+    </div>
+  </section>`;
 }
 
 /* ── Deeper SEO detail ────────────────────────────────────────────────── */

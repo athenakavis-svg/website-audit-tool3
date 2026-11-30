@@ -49,6 +49,7 @@
     </div>
 
     <div class="ab-acts">
+      <div class="ab-link" id="abLink" hidden></div>
       <button type="button" class="ab-new" id="abNew" hidden>New audit</button>
       <button type="button" class="ab-quote" id="abQuote" hidden>
         <span class="ab-count" id="abCount">0</span> selected
@@ -417,7 +418,6 @@ function renderProspect(pr){
   renderPitch();
   renderQuote();
   wireSave();
-  buildTopNav($('#report'), 'guide', shareLink);
   scrollToEl($('#report'));
 }
 
@@ -497,6 +497,14 @@ function sharebarHtml(){
 }
 
 function appbarSync(){
+  /* Save and create link lives in the toolbar: it is the one thing reached
+     for mid-call, and it must not depend on which workspace is open. */
+  const lk = $('#abLink');
+  if (lk && lastAudit){
+    lk.hidden = false;
+    lk.innerHTML = shareLinkBarHtml(shareLink);
+    wireShareBar(lk);
+  }
   const init = $('#abInit'), me = $('#abMe');
   if (init && author && author.name){
     init.textContent = author.name.split(/\s+/).map(w => w[0]).join('').slice(0,2).toUpperCase();
@@ -557,6 +565,42 @@ function renderOpps(){
   });
 }
 
+/* The include checkbox sits on the block itself. Changing it never removes
+   anything from this view; it only decides what the customer receives. */
+/* Several blocks are filled asynchronously and replace their own markup, so
+   the chrome has to be reapplied each time rather than once at render. */
+function refreshReportChrome(){
+  const r = $('#report');
+  if (!r) return;
+  injectSectionToggles(r, include);
+  wireSectionToggles(r);
+  applyIncludeMarks(r, include);
+}
+
+function wireSectionToggles(root){
+  if (!root) return;
+  root.querySelectorAll('.secincbox').forEach(cb => cb.addEventListener('change', () => {
+    include[cb.value] = cb.checked;
+    const lab = cb.closest('.secinc');
+    if (lab){
+      lab.classList.toggle('on', cb.checked);
+      const t = lab.querySelector('.secinc-t');
+      if (t) t.innerHTML = cb.checked ? 'In the customer&rsquo;s report' : 'Hidden from the customer';
+    }
+    refreshReportChrome();
+    syncSectionList();
+    renderQuote();
+  }));
+}
+
+/* The summary list in Quote and send stays in step with the inline boxes. */
+function syncSectionList(){
+  $$('.sectogbox').forEach(cb => { cb.checked = include[cb.value] !== false; });
+  const n = Object.values(include).filter(Boolean).length;
+  const c = $('#secCount');
+  if (c) c.textContent = `${n} of ${SECTIONS.length}`;
+}
+
 /* Add to quote, mark discussed, dismiss. All three work from any workspace. */
 function wireOppCards(root){
   root.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => {
@@ -602,6 +646,8 @@ function renderLive(rebuildOnly){
     '</div>' +
     '<div id="fitSlot"></div>' +
     '<div id="mktgSlot"></div>' +
+    winsHtml(d, lastPsi, places) +
+    techProfileHtml(d) +
     auditHtml(d) +
     '<div id="seoSlot">' + seoDetailHtml(d, lastCrawl) + '</div>' +
     infraHtml(d) +
@@ -626,8 +672,7 @@ function renderLive(rebuildOnly){
   const mslot = $('#mktgSlot');
   if (mslot) mslot.innerHTML = marketingHtml(d, places);
   wireSave();
-  applyIncludeMarks($('#report'), include);
-  buildTopNav($('#report'), 'guide', shareLink);
+  refreshReportChrome();
 
   renderOverview();
   renderOpps();
@@ -782,7 +827,7 @@ function wirePitch(slot){
   slot.querySelectorAll('.sectogbox').forEach(cb => cb.addEventListener('change', () => {
     include[cb.value] = cb.checked;
     updateSec();
-    applyIncludeMarks($('#report'), include);
+    refreshReportChrome();
     renderQuote();
   }));
   updateSec();
@@ -821,7 +866,7 @@ function renderFit(){
   const slot = $('#fitSlot');
   if (!slot || !lastAudit) return;
   slot.innerHTML = fitHtml(lastAudit, lastPsi, lastPlaces && lastPlaces.found !== undefined ? lastPlaces : null, author);
-  applyIncludeMarks($('#report'), include);
+  refreshReportChrome();
 }
 
 /* ── the slower lookups, each filling its own slot as it lands ── */
@@ -829,10 +874,9 @@ async function runPsi(url){
   lastPsi = await fetchPsi(url);
   const slot = $('#psiSlot');
   if (slot) slot.innerHTML = psiHtml(lastPsi);
-  applyIncludeMarks($('#report'), include);
+  refreshReportChrome();
   renderFit();
   renderPitch();
-  buildTopNav($('#report'), 'guide', shareLink);
 }
 
 async function runPlaces(business){
@@ -843,16 +887,14 @@ async function runPlaces(business){
   if (!slot) return;
   const usable = lastPlaces && lastPlaces.found !== undefined ? lastPlaces : null;
   slot.innerHTML = marketingHtml(lastAudit, usable);
-  applyIncludeMarks($('#report'), include);
-  buildTopNav($('#report'), 'guide', shareLink);
+  refreshReportChrome();
 }
 
 async function runCrawl(url, sitemapUrl){
   lastCrawl = await fetchCrawl(url, sitemapUrl);
   const slot = $('#seoSlot');
   if (slot && lastAudit) slot.innerHTML = seoDetailHtml(lastAudit, lastCrawl);
-  applyIncludeMarks($('#report'), include);
-  buildTopNav($('#report'), 'guide', shareLink);
+  refreshReportChrome();
 }
 
 /* ── follow-up email ── */

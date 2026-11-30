@@ -130,7 +130,8 @@ const check = (name, ok, extra) => {
     }
     check('psi gauges rendered', !!d.querySelector('.vgauges'));
     check('crawl section rendered', (r && r.textContent.includes('Across the site')));
-    check('section nav built', !!d.querySelector('.topnav'));
+    check('workspace nav replaces the in-report menu',
+      !!d.querySelector('#wsnav button') && !d.querySelector('#report .topnav'));
     const cb = d.querySelector('.pchk');
     if (cb){ cb.checked = !cb.checked; cb.dispatchEvent(new w.Event('change')); }
     await wait(150);
@@ -239,8 +240,9 @@ const check = (name, ok, extra) => {
       check('a quote line can be removed', !d.querySelector('.pline[data-custom]'));
     }
 
-    check('guide bar has the menu', !!d.querySelector('.topnav .tn-g'));
-    check('guide bar offers Save and create link', !!d.getElementById('tnSave'));
+    check('Save and create link is in the toolbar', !!d.querySelector('#abLink #tnSave'));
+    check('the toolbar control is reachable from every workspace',
+      !d.getElementById('abLink').hidden);
     // the shell: four workspaces, one visible, state kept across switches
     check('four workspaces exist', !!(d.getElementById('ws-overview') &&
       d.getElementById('ws-opps') && d.getElementById('report') && d.getElementById('ws-send')));
@@ -251,6 +253,32 @@ const check = (name, ok, extra) => {
       !!d.querySelector('#ws-send .pitch'));
     check('the audit workspace holds the technical detail',
       !!d.querySelector('#report [data-sec="detail"]'));
+
+    { // everything gathered is on the Full audit tab, each with its own toggle
+      const want = ['fit','marketing','wins','tech','score','fixfirst','detail','seo','setup','speed'];
+      const have = want.filter(k => d.querySelector('#report [data-sec="' + k + '"]'));
+      check('Full audit carries every gathered section', have.length === want.length,
+        'missing: ' + want.filter(k => !have.includes(k)).join(', '));
+      const boxes = d.querySelectorAll('#report .secincbox');
+      check('each section has an include checkbox', boxes.length >= want.length,
+        boxes.length + ' checkboxes for ' + have.length + ' sections');
+
+      const box = d.querySelector('#report [data-sec="seo"] .secincbox');
+      if (box){
+        box.checked = false;
+        box.dispatchEvent(new w.Event('change', { bubbles:true }));
+        const blk = d.querySelector('#report [data-sec="seo"]');
+        check('unchecking marks the block as hidden from the customer',
+          blk.classList.contains('excluded'));
+        check('but the guide can still read it', !blk.hidden &&
+          blk.textContent.trim().length > 50);
+        check('the summary list in Quote and send follows',
+          d.querySelector('.sectogbox[value="seo"]') &&
+          !d.querySelector('.sectogbox[value="seo"]').checked);
+        box.checked = true;
+        box.dispatchEvent(new w.Event('change', { bubbles:true }));
+      } else check('unchecking marks the block as hidden from the customer', false, 'no checkbox');
+    }
 
     { // Start Here, built only from what the scan produced
       check('overview shows the glance tiles', !!d.querySelector('#ws-overview .stats .stat'));
@@ -278,6 +306,9 @@ const check = (name, ok, extra) => {
       nav.find(b => b.dataset.ws === 'overview').dispatchEvent(new w.MouseEvent('click', { bubbles:true }));
     }
     check('no prepared-by card on the guide view', !d.querySelector('.byline'));
+    check('no customer booking button anywhere on the guide view',
+      !d.querySelector('.cta-book'),
+      [...d.querySelectorAll('.cta-book')].map(e => e.textContent.trim()).join(' | '));
 
     check('ticking a product does not throw', errors.length === 0, errors.join('; ')); }
 
@@ -306,27 +337,40 @@ const check = (name, ok, extra) => {
     check('no errors', errors.length === 0, errors.join('; '));
 
     const r = d.getElementById('report');
-    check('header menu built', !!d.querySelector('.topnav .tn-g'));
-    check('menu has all three groups', d.querySelectorAll('.topnav .tn-g').length === 3,
-      [...d.querySelectorAll('.topnav .tn-b')].map(b => b.textContent.trim()).join(' | '));
+    check('section nav built', !!d.querySelector('.crnav a'));
+    check('nav lists the report sections', d.querySelectorAll('.crnav a').length >= 3,
+      [...d.querySelectorAll('.crnav a')].map(a => a.textContent.trim()).join(' | '));
+    check('every nav link points at a section that exists',
+      [...d.querySelectorAll('.crnav a')].every(a => d.getElementById(a.getAttribute('href').slice(1))));
 
-    const b = d.querySelector('.topnav .tn-b');
-    if (b){
-      b.dispatchEvent(new w.MouseEvent('click', { bubbles:true }));
-      check('a menu opens', b.closest('.tn-g').classList.contains('open'));
-    } else check('a menu opens', false, 'no menu button');
+    // the new customer structure
+    check('personalized header', !!d.querySelector('.crhead h1'));
+    check('representative card with initials', !!d.querySelector('.repcard .rep-av'));
+    check('executive summary before any technical term', !!d.querySelector('.crsum p'));
+    check('health overview with category bars', d.querySelectorAll('.crbars .crbar').length >= 2);
+    check('strengths section', !!d.querySelector('[data-sec="wins"]'));
+    check('opportunity cards', !!d.querySelector('.cropp h3'));
+    check('marketing section renamed for the customer',
+      /Your online presence/.test(r ? r.textContent : ''));
+    check('a service is named once at most across the opportunity cards',
+      (() => { const names = [...d.querySelectorAll('.cropp-svc b')].map(e => e.textContent);
+               return new Set(names).size === names.length; })());
 
     // the three-times-over problem: each product should appear once
     const txt = r ? r.textContent : '';
-    const hits = (txt.match(/Digital Marketing Services/g) || []).length;
-    check('a product is not repeated section after section', hits <= 2, hits + ' mentions');
+    // the old failure was three full copies of the same product block
+    check('the product is not described three times over',
+      d.querySelectorAll('.recs').length === 0 &&
+      (txt.match(/A team runs the marketing month to month/g) || []).length <= 1);
     check('the duplicate recommendations block is gone', !d.querySelector('.recs'));
-    check('ends with one clear action', !!d.querySelector('.nextstep'));
+    check('ends with one clear action', !!d.querySelector('.crnext'));
+    check('the closing action is a real destination',
+      !!d.querySelector('.crnext .cta-book[href]'));
     check('technical detail is set apart', !!d.querySelector('.techhead'));
     check('no struck-through social names', !d.querySelector('.chip.off'));
 
     // nothing built for the guide may ever reach a customer
-    check('prepared-by card is on the customer page', !!d.querySelector('.byline'));
+    check('who prepared it is on the customer page', !!d.querySelector('.repcard .rep-n'));
     check('no guide sidebar on the customer page', !d.querySelector('.secnav'));
     check('no report-link box on the customer page', !d.getElementById('snShare'));
     check('no save button in the customer menu', !d.getElementById('tnSave'));
