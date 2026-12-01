@@ -26,6 +26,51 @@ function makeId(len = 8){
 
 const clean = (v, max) => typeof v === 'string' ? v.trim().slice(0, max) : '';
 
+/* Strip what the guide excluded, and strip the guide's own prompts always.
+ *
+ * The public report page already declines to render an excluded section, but
+ * the record behind it is served as JSON to anyone with the link. Leaving the
+ * data in and only skipping the markup would mean the exclusion holds in the
+ * page and not in the data, which is no exclusion at all.
+ *
+ * The `ask` fields are a separate matter: they are the questions for the
+ * guide to put on the call. They are internal prompts, so they never reach a
+ * customer record whether or not their section is included. */
+function forCustomer(audit, inc){
+  if (!audit || typeof audit !== 'object') return audit;
+  const a = JSON.parse(JSON.stringify(audit));
+  const off = k => inc && inc[k] === false;
+
+  if (off('profile'))     delete a.profile;
+  if (off('conversion'))  delete a.conversion;
+  if (off('emailauth') && a.infra) delete a.infra.email;
+  if (off('advertising') && a.stack) delete a.stack.advertising;
+
+  /* internal prompts, unconditionally */
+  if (a.stack && a.stack.advertising) delete a.stack.advertising.ask;
+  if (a.conversion) delete a.conversion.note;
+  return a;
+}
+
+/* The assessment carries a question per area, so it is rebuilt without them
+   rather than trimmed in place. Excluded outright, it is not saved. */
+function assessForCustomer(assess, inc){
+  if (!assess || typeof assess !== 'object') return null;
+  if (inc && inc.oppassess === false) return null;
+  return {
+    coverage: assess.coverage,
+    method: assess.method,
+    areas: (assess.areas || []).slice(0, 12).map(o => ({
+      key: String(o.key || '').slice(0, 24),
+      label: String(o.label || '').slice(0, 60),
+      level: String(o.level || '').slice(0, 16),
+      levelLabel: String(o.levelLabel || '').slice(0, 40),
+      reasons: (o.reasons || []).slice(0, 8).map(r => String(r).slice(0, 200))
+      /* o.ask is deliberately not carried through */
+    }))
+  };
+}
+
 export default async (req) => {
   if (req.method === 'OPTIONS') return json(204, {});
   if (req.method !== 'POST')    return json(405, { error: 'Use POST.' });
@@ -41,7 +86,8 @@ export default async (req) => {
   try { body = JSON.parse(raw || '{}'); }
   catch { return json(400, { error: 'Could not read the report data.' }); }
 
-  const { audit, psi, places, crawl, prospect, products, quote, include, mode, author } = body;
+  const { audit, psi, places, crawl, prospect, products, quote, include, mode, author,
+          observatory, oppAssess } = body;
   if (!audit || !audit.score || !audit.finalUrl)
     return json(400, { error: 'No report data to save.' });
 
@@ -59,7 +105,15 @@ export default async (req) => {
     version: 1,
     savedAt: new Date().toISOString(),
     author: { name, title, email, phone, booking: /^https?:\/\//i.test(booking) ? booking : '' },
-    audit,
+    audit: forCustomer(audit, include),
+    observatory: observatory && observatory.available
+      ? { available:true, grade:observatory.grade, score:observatory.score,
+          testsPassed:observatory.testsPassed, testsQuantity:observatory.testsQuantity,
+          failed:(observatory.failed||[]).slice(0,12).map(f=>({name:String(f.name||'').slice(0,60)})),
+          source:observatory.source, sourceUrl:observatory.sourceUrl,
+          limits:observatory.limits }
+      : null,
+    oppAssess: assessForCustomer(oppAssess, include),
     psi: psi && !psi.error ? psi : null,
     places: places && places.found ? places : null,
     crawl: crawl && !crawl.error && crawl.pagesChecked ? crawl : null,
@@ -67,7 +121,7 @@ export default async (req) => {
     products: Array.isArray(products) ? products.filter(x => typeof x === 'string').slice(0, 30) : [],
     mode: mode === 'proposal' ? 'proposal' : 'report',
     include: include && typeof include === 'object'
-      ? Object.fromEntries(Object.entries(include).slice(0, 24)
+      ? Object.fromEntries(Object.entries(include).slice(0, 40)
           .map(([k,v]) => [String(k).slice(0,30), !!v]))
       : null,
     quote: quote && typeof quote === 'object' ? {

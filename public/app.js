@@ -1500,7 +1500,19 @@ const SECTIONS = [
   { key:'tech',        label:'What they already have',    on:false,
     note:'Platform, host, registrar, email, certificate and tools. Off by default: it is mostly useful to you, not to them.' },
   { key:'wins',        label:'What is working well',      on:true,
-    note:'The verified strengths, shown before the gaps' }
+    note:'The verified strengths, shown before the gaps' },
+  { key:'profile',     label:'Business profile',          on:false,
+    note:'Name, address, hours and categories read from the page markup. Off by default: the customer already knows their own details.' },
+  { key:'conversion',  label:'How ready the site is to convert', on:true,
+    note:'The actions a visitor expects from this kind of business, and which are present' },
+  { key:'advertising', label:'Advertising and tracking',  on:true,
+    note:'Which tags are installed. It never claims a campaign is running.' },
+  { key:'emailauth',   label:'Email deliverability',      on:true,
+    note:'SPF and DMARC records. DKIM cannot be checked without the selector.' },
+  { key:'headers',     label:'Security headers',          on:false,
+    note:'MDN HTTP Observatory grade. Off by default: it is technical and easy to misread as a breach.' },
+  { key:'oppassess',   label:'Digital opportunity areas', on:false,
+    note:'The nine-area assessment. Off by default: it is written for you, not for them.' }
 ];
 function defaultInclude(){
   const o = {};
@@ -2808,6 +2820,371 @@ function injectSectionToggles(root, inc){
        <span class="secinc-n">${esc(def.label)}</span>`;
     el.insertBefore(wrap, el.firstChild);
   });
+}
+
+/* ══ Intelligence sections ═══════════════════════════════════════════ */
+
+/* Business profile, read from the page's own structured data. Nothing here
+   is inferred; if the markup does not say it, it is not shown. */
+function profileHtml(d){
+  const p = d.profile;
+  if (!p) return '';
+  if (!p.found){
+    return `<section class="ovsec" data-sec="profile" id="sec-profile">
+      <h2>Business profile</h2>
+      <p class="muted">The site publishes no structured business data, so none of the
+      details below could be read automatically. Search engines and AI assistants use
+      exactly this markup to describe a business, so there is a real conversation here.</p>
+      <p class="ask"><strong>Worth asking:</strong> when someone searches for you by name,
+      what shows up in that panel on the right of the results?</p>
+    </section>`;
+  }
+  const row = (k, v) => v ? `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>` : '';
+  const list = a => (a && a.length) ? a.join(', ') : '';
+  return `<section class="ovsec" data-sec="profile" id="sec-profile">
+    <h2>Business profile</h2>
+    <p class="muted">Read from the structured data the site publishes about itself.
+    This is what search engines and AI assistants are given.</p>
+    <table class="kv">
+      ${row('Name', p.name)}
+      ${row('Legal name', p.legalName)}
+      ${row('Type', list(p.types))}
+      ${row('Categories', list(p.categories))}
+      ${row('Address', p.address)}
+      ${row('Phone', p.phone)}
+      ${row('Email', p.email)}
+      ${row('Areas served', list(p.areaServed))}
+      ${row('Opening hours', list(p.hours))}
+      ${row('Price range', p.priceRange)}
+      ${row('Locations listed', p.locations > 1 ? p.locations : '')}
+      ${row('Founded', p.founded)}
+      ${row('Linked profiles', list(p.sameAs))}
+    </table>
+  </section>`;
+}
+
+/* Conversion readiness, measured against what this kind of business needs
+   rather than one generic checklist. */
+function conversionHtml(d){
+  const c = d.conversion;
+  if (!c) return '';
+  const chip = (t, on) =>
+    `<li class="cchip ${on ? 'yes' : 'no'}"><span aria-hidden="true">${on ? '&#10003;' : '&#10007;'}</span>${esc(t)}</li>`;
+  const cls = c.score >= 80 ? 'ok' : c.score >= 50 ? 'warn' : 'bad';
+  return `<section class="ovsec" data-sec="conversion" id="sec-conversion">
+    <h2>How ready the site is to turn visitors into customers</h2>
+    <p class="muted">Judged as a <strong>${esc(c.businessKindLabel.toLowerCase())}</strong>,
+    because that changes what a visitor arrives looking for. A restaurant needs a menu
+    and hours; a plumber needs a phone number and a service area.</p>
+    <div class="convbar"><div class="convfill ${cls}" style="width:${c.score}%"></div></div>
+    <p class="convnum"><strong>${c.score}%</strong> of what this kind of visitor expects
+    is present on the page.</p>
+    <ul class="cchips">
+      ${c.present.map(t => chip(t, true)).join('')}
+      ${c.missing.map(t => chip(t, false)).join('')}
+    </ul>
+    ${c.missing.length ? `<p class="ask"><strong>Worth asking:</strong> how do most
+      enquiries reach you at the moment, and is anything slipping through?</p>` : ''}
+    <p class="small muted">This reads the page's markup. Something present as an image,
+    or behind a menu this check cannot open, may be missed.</p>
+  </section>`;
+}
+
+/* Advertising. This section exists to prompt a question, never to claim a
+   campaign is running, which cannot be established from a page. */
+function advertisingHtml(d){
+  const a = (d.stack || {}).advertising;
+  if (!a) return '';
+  const tags = [
+    ['Advertising pixels', a.pixels],
+    ['Tag managers', a.tagManagers],
+    ['Analytics', a.measurement]
+  ].filter(([, v]) => v && v.length);
+  return `<section class="ovsec" data-sec="advertising" id="sec-advertising">
+    <h2>Advertising and tracking</h2>
+    ${tags.length ? `<table class="kv">${tags.map(([k, v]) =>
+        `<tr><th>${esc(k)}</th><td>${esc(v.join(', '))}</td></tr>`).join('')}</table>`
+      : '<p class="muted">No advertising or analytics tags were found on the page.</p>'}
+    ${a.pixelWithoutMeasurement ? `<p class="flag"><strong>Worth noting.</strong>
+      An advertising tag is installed with no analytics alongside it, so money may be
+      going out without anything measuring what comes back. Worth confirming rather
+      than asserting: a separate tool may be doing the measuring.</p>` : ''}
+    <p class="honest"><strong>${esc(a.whyNot)}</strong></p>
+    <p class="small">You can check by hand: ${a.checkLinks.map(l =>
+      `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join(' &middot; ')}</p>
+    <p class="ask"><strong>Worth asking:</strong> ${esc(a.ask)}</p>
+  </section>`;
+}
+
+/* Email deliverability. SPF and DMARC are public; DKIM is not enumerable,
+   and the section says so rather than implying it passed. */
+function emailAuthHtml(d){
+  const e = (d.infra || {}).email;
+  if (!e) return '';
+  const st = (ok, warn) => ok ? 'ok' : (warn ? 'warn' : 'bad');
+  const spf = e.spf, dm = e.dmarc;
+  const rows = [];
+
+  rows.push(['SPF', spf.found ? st(!spf.multiple, false) : 'bad',
+    !spf.found ? 'Not published. Receivers have nothing to check the sending server against.'
+    : spf.multiple ? 'More than one SPF record is published. Receivers treat that as an error and may ignore both.'
+    : spf.all === '-' ? 'Published, set to reject anything not listed.'
+    : spf.all === '~' ? 'Published, set to mark anything not listed as suspicious.'
+    : spf.all === '?' ? 'Published, but set to neutral, which asks receivers to do nothing.'
+    : 'Published.']);
+
+  rows.push(['DMARC', dm.found ? (dm.policy === 'none' ? 'warn' : 'ok') : 'bad',
+    !dm.found ? 'Not published. Nothing tells receivers what to do with mail that fails the checks.'
+    : dm.policy === 'none' ? 'Published, but set to monitor only, so failing mail is still delivered.'
+    : dm.policy === 'quarantine' ? 'Published, set to quarantine failing mail.'
+    : dm.policy === 'reject' ? 'Published, set to reject failing mail.'
+    : 'Published.']);
+
+  rows.push(['DKIM', '', e.dkim.note]);
+
+  return `<section class="ovsec" data-sec="emailauth" id="sec-emailauth">
+    <h2>Whether their email actually arrives</h2>
+    <p class="muted">These are public records on the domain. They decide whether mail
+    from this business reaches an inbox, a spam folder, or nowhere at all.</p>
+    <ul class="authlist">
+      ${rows.map(([k, cls, txt]) =>
+        `<li class="${cls}"><strong>${esc(k)}</strong> ${esc(txt)}</li>`).join('')}
+    </ul>
+    <p class="small muted">A missing record is not proof of a delivery problem, and a
+    present one is not proof of good delivery. They are the parts that can be checked
+    from outside.</p>
+  </section>`;
+}
+
+/* Security headers. Deliberately off by default and heavily qualified: a low
+   grade is routine on small business sites and is not a breach. */
+function headersHtml(obs){
+  if (!obs) return '';
+  if (!obs.available){
+    return `<section class="ovsec" data-sec="headers" id="sec-headers">
+      <h2>Security headers</h2>
+      <p class="muted">${esc(obs.note || 'The header scanner could not be reached.')}</p>
+    </section>`;
+  }
+  const g = String(obs.grade || '');
+  const cls = /^A/.test(g) ? 'ok' : /^B/.test(g) ? 'ok' : /^C/.test(g) ? 'warn' : 'bad';
+  return `<section class="ovsec" data-sec="headers" id="sec-headers">
+    <h2>Security headers</h2>
+    <p class="gradewrap"><span class="grade ${cls}">${esc(g || '?')}</span>
+      <span class="gradesub">${obs.testsPassed != null
+        ? esc(obs.testsPassed + ' of ' + obs.testsQuantity + ' checks passed')
+        : ''}</span></p>
+    ${obs.failed && obs.failed.length ? `<p class="small"><strong>Not passed:</strong>
+      ${esc(obs.failed.map(f => f.name).join(', '))}</p>` : ''}
+    <p class="honest">${esc(obs.limits)}</p>
+    <p class="small muted">Graded by ${esc(obs.source)}.
+      <a href="${esc(obs.sourceUrl)}" target="_blank" rel="noopener">See the full report</a>.
+      Most small business sites score poorly here, so this is background rather than
+      a headline.</p>
+  </section>`;
+}
+
+/* The nine-area assessment. Guide-facing: it includes the questions to ask. */
+function oppAssessHtml(a){
+  if (!a) return '';
+  const order = { high:0, potential:1, discovery:2, none:3, unknown:4 };
+  const areas = a.areas.slice().sort((x, y) => order[x.level] - order[y.level]);
+  return `<section class="ovsec" data-sec="oppassess" id="sec-oppassess">
+    <h2>Digital opportunity areas</h2>
+    <p class="muted">Nine areas, each labelled by what the scan could actually
+    establish. This is separate from the health score and does not feed into it.</p>
+    <div class="oppgrid">
+      ${areas.map(o => `<div class="oppa lvl-${o.level}">
+        <h3>${esc(o.label)}<span class="lvl">${esc(o.levelLabel)}</span></h3>
+        <ul>${o.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+        ${o.ask ? `<p class="ask">${esc(o.ask)}</p>` : ''}
+      </div>`).join('')}
+    </div>
+    <p class="small muted">${esc(a.method)} Coverage: ${a.coverage}% of areas had
+    enough data to assess.</p>
+  </section>`;
+}
+
+/* ══ Digital opportunity assessment ═══════════════════════════════════
+ * A second, separate framework. The website health score is untouched and
+ * is not an input here.
+ *
+ * Deliberately not a number. The brief asked for explainable categories
+ * instead of an invented purchase-probability, and a number built from
+ * partly-missing evidence would imply a precision none of it has. Each
+ * category states what it saw, and missing data lowers coverage rather
+ * than counting against the business.
+ */
+const OPP_AREAS = [
+  { key:'website',   label:'Website and conversion' },
+  { key:'local',     label:'Local visibility' },
+  { key:'reputation',label:'Reputation' },
+  { key:'ads',       label:'Advertising and tracking' },
+  { key:'social',    label:'Social media' },
+  { key:'seo',       label:'SEO and content' },
+  { key:'email',     label:'Professional email' },
+  { key:'security',  label:'Security' },
+  { key:'domain',    label:'Domain and brand' }
+];
+
+const REL = { high:'High relevance', potential:'Potential relevance',
+              discovery:'Discovery required', none:'Nothing to raise',
+              unknown:'Not enough data' };
+
+function assessOpportunities(d, psi, places, obs){
+  const out = [];
+  const add = (key, level, reasons, ask) => out.push({
+    key, label: (OPP_AREAS.find(a => a.key === key) || {}).label || key,
+    level, levelLabel: REL[level], reasons, ask: ask || null
+  });
+
+  const conv = d.conversion || null;
+  const seo  = d.seo || {}, ux = d.ux || {}, stack = d.stack || {},
+        tls  = d.tls || {}, inf = d.infra || {}, brand = d.brand || {},
+        soc  = d.social || {}, prof = d.profile || null, bl = d.blog || {};
+
+  /* website and conversion */
+  if (conv){
+    const r = conv.missing.map(m => `No ${m.toLowerCase()} found on the page`);
+    if (!ux.mobileReady) r.unshift('No mobile viewport tag');
+    add('website', r.length >= 3 ? 'high' : r.length ? 'potential' : 'none', r,
+        r.length ? `For a ${conv.businessKindLabel.toLowerCase()}, how do most enquiries reach you at the moment?` : null);
+  } else add('website', 'unknown', ['The page could not be read in enough detail'], null);
+
+  /* local visibility */
+  {
+    const r = [];
+    if (places && places.found === false) r.push('No Google listing was matched automatically');
+    if (prof && !prof.address && (!places || !places.found))
+      r.push('No business address published in the page markup');
+    if (prof && prof.found && !prof.hours.length) r.push('No opening hours in the page markup');
+    if (places && places.found && prof && prof.address && places.address &&
+        !sameish(prof.address, places.address))
+      r.push('The address on the site and the address on the listing do not match');
+    const level = !places ? 'unknown' : r.length >= 2 ? 'high' : r.length ? 'potential' : 'none';
+    add('local', level, r.length ? r : ['Listing and site details line up as far as can be checked'],
+        r.length ? 'How are you managing your Google business listing?' : null);
+  }
+
+  /* reputation */
+  {
+    const r = [];
+    let level = 'unknown';
+    if (places && places.found){
+      if (places.rating) r.push(`Rated ${places.rating} from ${places.reviewCount || 'an unknown number of'} reviews`);
+      if (places.reviewCount != null && places.reviewCount < 25)
+        { r.push(`${places.reviewCount} reviews published`); level = 'potential'; }
+      else level = places.rating >= 4.3 ? 'none' : 'potential';
+      if (places.sentiment && places.sentiment.available)
+        r.push(`Sampled reviews read ${places.sentiment.overall}`);
+    } else if (places) { r.push('No listing matched, so reviews could not be read'); level = 'discovery'; }
+    add('reputation', level, r,
+        'How are you asking customers for reviews at the moment?');
+  }
+
+  /* advertising and tracking */
+  {
+    const ad = stack.advertising || null;
+    const r = [];
+    if (ad && ad.pixels.length) r.push(`Advertising tags present: ${ad.platforms.join(', ') || ad.pixels.join(', ')}`);
+    else r.push('No advertising tags found on the page');
+    if (ad && ad.pixelWithoutMeasurement) r.push('An advertising tag is installed with no analytics alongside it');
+    r.push('Whether any campaign is actually running cannot be confirmed automatically');
+    add('ads', 'discovery', r, ad ? ad.ask : 'Are you running any paid advertising at the moment?');
+  }
+
+  /* social */
+  {
+    const linked = (soc.platforms || []).length;
+    add('social', linked ? 'potential' : 'discovery',
+      linked ? [`${linked} profile${linked === 1 ? '' : 's'} linked from the site`]
+             : ['No social profiles are linked from the site',
+                'That is not evidence that none exist; many businesses simply do not link them'],
+      linked ? 'Which of these are you actively posting to?' : 'Do you have social profiles we should be linking to?');
+  }
+
+  /* seo and content */
+  {
+    const r = [];
+    if (!seo.title) r.push('No page title');
+    if (!seo.description) r.push('No meta description');
+    if (seo.schemaBlocks === 0) r.push('No structured data');
+    if ((seo.wordCount || 0) < 300) r.push(`About ${seo.wordCount || 0} words of content on the page`);
+    if (!bl.feedFound && !bl.blogUrlFound) r.push('No blog or news section found');
+    add('seo', r.length >= 3 ? 'high' : r.length ? 'potential' : 'none',
+        r.length ? r : ['The on-page basics are in place'],
+        r.length ? 'When someone searches for what you do locally, where do you come up?' : null);
+  }
+
+  /* professional email */
+  {
+    const em = inf.email || null;
+    const r = [];
+    let level = 'discovery';
+    if (!inf.hasEmail){ r.push('No mail servers published for the domain'); level = 'high'; }
+    else {
+      r.push(`Mail handled by ${inf.emailProvider || 'a provider that could not be identified'}`);
+      if (em && !em.spf.found){ r.push('No SPF record published'); level = 'potential'; }
+      if (em && em.spf.multiple){ r.push('More than one SPF record, which receivers treat as an error'); level = 'high'; }
+      if (em && !em.dmarc.found){ r.push('No DMARC record published'); level = 'potential'; }
+      else if (em && em.dmarc.policy === 'none') r.push('DMARC is published but set to monitor only');
+      if (em) r.push(em.dkim.note);
+    }
+    add('email', level, r, 'What are you using for email, and how is that working out?');
+  }
+
+  /* security */
+  {
+    const r = [];
+    let level = 'none';
+    if (tls.checked && !tls.valid){ r.push(`Certificate problem: ${tls.problem || 'not valid'}`); level = 'high'; }
+    else if (tls.checked && tls.daysRemaining != null && tls.daysRemaining < 30)
+      { r.push(`Certificate expires in ${tls.daysRemaining} days`); level = 'high'; }
+    else if (tls.checked) r.push('Certificate is valid');
+    if (obs && obs.available){
+      r.push(`Security headers graded ${obs.grade} by MDN HTTP Observatory`);
+      if (obs.failed && obs.failed.length)
+        { r.push(`${obs.failed.length} header checks not passed`); if (level === 'none') level = 'potential'; }
+    } else r.push('Security headers were not checked');
+    r.push('None of this is evidence that a site has been compromised');
+    add('security', level, r, 'Who looks after the site if something goes wrong with it?');
+  }
+
+  /* domain and brand */
+  {
+    const r = [];
+    let level = 'none';
+    const dom = d.domain || {};
+    if (dom.daysToExpiry != null && dom.daysToExpiry < 60)
+      { r.push(`Domain expires in ${dom.daysToExpiry} days`); level = 'high'; }
+    if (brand.checked){
+      if (brand.taken.length){ r.push(`${brand.taken.length} matching extension${brand.taken.length === 1 ? ' is' : 's are'} registered to someone else`);
+        if (level === 'none') level = 'discovery'; }
+      if (brand.available.length) r.push(`${brand.available.length} matching extension${brand.available.length === 1 ? '' : 's'} appear unregistered`);
+      r.push('A registered alternative extension is not in itself a threat');
+    } else r.push('Matching extensions were not checked');
+    add('domain', level, r, 'Which domains do you own besides this one?');
+  }
+
+  const known = out.filter(o => o.level !== 'unknown').length;
+  return {
+    areas: out,
+    coverage: Math.round((known / out.length) * 100),
+    method: 'Explainable categories rather than a score. Missing evidence lowers ' +
+            'coverage; it never counts against the business. This is separate ' +
+            'from the website health score and does not feed into it.'
+  };
+}
+
+/* Loose address comparison: enough to spot a genuine mismatch without
+   flagging "St" against "Street". */
+function sameish(a, b){
+  const norm = x => String(x || '').toLowerCase()
+    .replace(/\b(street|st|road|rd|avenue|ave|drive|dr|suite|ste|unit)\b/g, '')
+    .replace(/[^a-z0-9]/g, '');
+  const A = norm(a), B = norm(b);
+  if (!A || !B) return true;
+  return A.includes(B.slice(0, 12)) || B.includes(A.slice(0, 12));
 }
 
 /* ══ Customer report ═══════════════════════════════════════════════════

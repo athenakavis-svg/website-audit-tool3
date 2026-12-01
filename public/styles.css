@@ -893,7 +893,7 @@ details.fold{border-bottom:1px solid var(--hair)}
    The report link lives at the top of it so it is reachable mid-call. */
 .sn-zone{display:none}
 .sn-share{display:none}
-}
+/* (a stray closing brace from a removed @media wrapper was here) */
 @media print{ body.has-sidebar main.wrap{padding-left:0;max-width:none} }
 
 /* ── PDF: tighter, calmer, built to be attached to an email ── */
@@ -1657,3 +1657,101 @@ body.crpage .crnav a{flex:0 0 auto}
   border-top:1px solid var(--app-line)}
 .fromext b{color:var(--app-accent)}
 @media print{ .fromext{display:none !important} }
+
+/* ── Intelligence sections ───────────────────────────────────────────
+   .muted and .small were used in markup but never styled, so they did
+   nothing. Defined here, since the sections below lean on them. */
+.muted{color:var(--muted)}
+.small{font-size:.84rem;line-height:1.5}
+
+/* Honest-limitation prose. Deliberately plain rather than alarming:
+   these lines say what a check cannot establish. */
+.honest{margin:12px 0 6px;padding:10px 13px;background:var(--rule-soft);
+  border-left:3px solid var(--muted);border-radius:0 6px 6px 0;
+  font-size:.86rem;color:var(--ink-soft);
+  -webkit-print-color-adjust:exact;print-color-adjust:exact}
+.flag{margin:12px 0;padding:10px 13px;background:#fdf6e7;
+  border-left:3px solid var(--warn);border-radius:0 6px 6px 0;font-size:.88rem;
+  -webkit-print-color-adjust:exact;print-color-adjust:exact}
+/* Questions to ask on the call. Guide-facing, so it is allowed to look
+   like a prompt rather than a finding. */
+.ask{margin:12px 0 0;padding:10px 13px;background:var(--mint);
+  border-radius:6px;font-size:.88rem;color:var(--mint-ink);
+  -webkit-print-color-adjust:exact;print-color-adjust:exact}
+
+/* Key/value tables for profile and tag data */
+table.kv{width:100%;border-collapse:collapse;margin-top:12px;font-size:.89rem}
+table.kv th{text-align:left;vertical-align:top;padding:7px 14px 7px 0;
+  width:34%;color:var(--muted);font-weight:600;border-bottom:1px solid var(--rule-soft)}
+table.kv td{padding:7px 0;border-bottom:1px solid var(--rule-soft);color:var(--ink)}
+table.kv tr:last-child th,table.kv tr:last-child td{border-bottom:0}
+
+/* Conversion readiness */
+.convbar{height:9px;background:var(--rule-soft);border-radius:99px;overflow:hidden;
+  margin:14px 0 8px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.convfill{height:100%;border-radius:99px;
+  -webkit-print-color-adjust:exact;print-color-adjust:exact}
+.convfill.ok{background:var(--good)}
+.convfill.warn{background:var(--warn)}
+.convfill.bad{background:var(--crit)}
+.convnum{margin:0 0 12px;font-size:.92rem;color:var(--ink-soft)}
+.cchips{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:7px}
+.cchip{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;
+  border-radius:99px;font-size:.84rem;border:1.5px solid var(--rule);
+  -webkit-print-color-adjust:exact;print-color-adjust:exact}
+.cchip span{font-weight:700;line-height:1}
+.cchip.yes{background:#eefaf4;border-color:#bfe6d4;color:var(--good)}
+.cchip.no{background:#fdeeec;border-color:#f0c8c3;color:var(--crit)}
+
+/* Email authentication */
+.authlist{list-style:none;margin:14px 0 0;padding:0}
+.authlist li{padding:10px 13px;margin-bottom:7px;border-radius:6px;
+  background:var(--surface-2,#fafbfb);border-left:3px solid var(--rule);
+  font-size:.88rem;line-height:1.5;
+  -webkit-print-color-adjust:exact;print-color-adjust:exact}
+.authlist li strong{display:inline-block;min-width:62px;color:var(--ink)}
+.authlist li.ok{border-left-color:var(--good)}
+.authlist li.warn{border-left-color:var(--warn)}
+.authlist li.bad{border-left-color:var(--crit)}
+
+/* Observatory grade */
+.gradewrap{display:flex;align-items:center;gap:12px;margin:14px 0 8px}
+.grade{display:inline-flex;align-items:center;justify-content:center;
+  min-width:52px;height:52px;border-radius:10px;font-size:1.5rem;font-weight:700;
+  border:2px solid var(--rule);
+  -webkit-print-color-adjust:exact;print-color-adjust:exact}
+.grade.ok{background:#eefaf4;border-color:#bfe6d4;color:var(--good)}
+.grade.warn{background:#fdf6e7;border-color:#ecd9a8;color:var(--warn)}
+.grade.bad{background:#fdeeec;border-color:#f0c8c3;color:var(--crit)}
+.gradesub{font-size:.9rem;color:var(--muted)}
+
+/* Opportunity areas */
+.oppgrid{display:grid;gap:11px;margin-top:14px;
+  grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+.oppa{padding:13px 15px;border-radius:10px;border:1.5px solid var(--rule);
+  background:var(--card);
+  -webkit-print-color-adjust:exact;print-color-adjust:exact}
+.oppa h3{margin:0 0 8px;font-size:.95rem;display:flex;flex-wrap:wrap;
+  align-items:baseline;gap:8px}
+.oppa .lvl{font-size:.72rem;font-weight:600;text-transform:uppercase;
+  letter-spacing:.03em;padding:3px 8px;border-radius:99px;
+  -webkit-print-color-adjust:exact;print-color-adjust:exact}
+.oppa.lvl-high{border-left:4px solid var(--crit)}
+.oppa.lvl-high .lvl{background:#fdeeec;color:var(--crit)}
+.oppa.lvl-potential{border-left:4px solid var(--warn)}
+.oppa.lvl-potential .lvl{background:#fdf6e7;color:var(--warn)}
+.oppa.lvl-discovery{border-left:4px solid var(--mint-deep)}
+.oppa.lvl-discovery .lvl{background:var(--mint);color:var(--mint-ink)}
+.oppa.lvl-none{border-left:4px solid var(--good)}
+.oppa.lvl-none .lvl{background:#eefaf4;color:var(--good)}
+.oppa.lvl-unknown{border-left:4px solid var(--rule)}
+.oppa.lvl-unknown .lvl{background:var(--rule-soft);color:var(--muted)}
+.oppa ul{margin:0;padding-left:17px;font-size:.85rem;line-height:1.55;
+  color:var(--ink-soft)}
+.oppa .ask{margin-top:10px;font-size:.84rem}
+
+@media (max-width:420px){
+  table.kv th{width:42%;padding-right:9px}
+  .oppgrid{grid-template-columns:1fr}
+  .gradewrap{gap:10px}
+}

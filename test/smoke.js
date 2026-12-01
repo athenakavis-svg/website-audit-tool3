@@ -388,6 +388,120 @@ const check = (name, ok, extra) => {
     check('no pitch entry in the customer menu',
       ![...d.querySelectorAll('.topnav .tn-m a')].some(a => a.dataset.target === 'pitch')); }
 
+  /* ── Intelligence sections ─────────────────────────────────────────
+     These are pure functions, so they are exercised directly rather than
+     through a full page load. The point of each check is the honesty of
+     the output as much as its presence. */
+  {
+    const { JSDOM } = require('jsdom');
+    const dom = new JSDOM('<!doctype html><body></body>', { runScripts: 'outside-only' });
+    const w = dom.window;
+    w.eval(require('fs').readFileSync(require('path').join(__dirname, '..', 'public', 'app.js'), 'utf8'));
+
+    const trade = {
+      profile:{ found:true, types:['Plumber'], name:"Joe's Plumbing", legalName:'',
+        categories:[], address:'12 Main St, Las Vegas, NV', phone:'7025551234', email:'',
+        areaServed:['Las Vegas'], hours:['Monday 08:00-17:00'], priceRange:'',
+        locations:1, founded:'', sameAs:[] },
+      conversion:{ businessKind:'trades', businessKindLabel:'Trade or home service',
+        expected:['Quote or estimate request','Tappable phone number','Contact form'],
+        present:['Quote or estimate request'],
+        missing:['Tappable phone number','Contact form'], extras:[], score:33, note:'x' },
+      stack:{ advertising:{ pixels:['Meta Pixel'], platforms:['Meta'], tagManagers:[],
+        measurement:[], campaignVerified:false, verificationAvailable:false,
+        whyNot:'Advertising activity cannot be confirmed automatically.',
+        checkLinks:[{label:'Meta Ad Library',url:'https://www.facebook.com/ads/library/'}],
+        ask:'Are you running any paid advertising at the moment?',
+        pixelWithoutMeasurement:true }},
+      infra:{ hasEmail:true, emailProvider:'Google Workspace', email:{
+        spf:{found:true,multiple:true,all:'~'}, dmarc:{found:true,policy:'none'},
+        dkim:{checked:false,note:'Not checked. A DKIM record can only be found if the selector is already known.'} }},
+      seo:{}, ux:{}, tls:{}, brand:{}, social:{}, blog:{}, domain:{}
+    };
+
+    const conv = w.conversionHtml(trade);
+    check('conversion section names the business kind',
+      /trade or home service/i.test(conv));
+    check('conversion section does not claim a generic checklist',
+      !/every (website|business) (needs|should)/i.test(conv));
+    check('conversion section states what it cannot see',
+      /markup|may be missed/i.test(conv));
+
+    const food = JSON.parse(JSON.stringify(trade));
+    food.conversion = { businessKind:'food', businessKindLabel:'Food or drink venue',
+      expected:['Menu','Business hours shown'], present:['Business hours shown'],
+      missing:['Menu'], extras:[], score:50, note:'' };
+    const chips = html => (html.match(/class="cchip[^"]*"[^>]*><span[^>]*>[^<]*<\/span>([^<]*)/g) || [])
+      .map(x => x.replace(/.*<\/span>/, '').trim());
+    check('the checklist differs by business kind',
+      chips(w.conversionHtml(food)).includes('Menu') &&
+      !chips(conv).includes('Menu') &&
+      chips(conv).includes('Tappable phone number'),
+      'trade: ' + chips(conv).join('/') + ' | food: ' + chips(w.conversionHtml(food)).join('/'));
+
+    const ad = w.advertisingHtml(trade);
+    check('advertising section never claims a campaign is running',
+      !/(is|are) (currently )?running (a|an|ads|campaigns)/i.test(ad));
+    check('advertising section says verification is not possible',
+      /cannot be confirmed automatically/i.test(ad));
+    check('advertising section links a manual check',
+      /ads\/library|adstransparency/.test(ad));
+    check('a pixel with no analytics is raised as a question, not a fact',
+      /worth confirming rather\s+than asserting/i.test(ad));
+
+    const em = w.emailAuthHtml(trade);
+    check('DKIM is reported as not checked, not as passing',
+      /not checked/i.test(em) && !/dkim[^<]*(valid|pass|ok\b)/i.test(em));
+    check('a duplicate SPF record is called out',
+      /more than one SPF/i.test(em));
+    check('a monitor-only DMARC policy is not treated as protection',
+      /monitor only/i.test(em));
+    check('email section does not overclaim from a missing record',
+      /not proof of a delivery problem/i.test(em));
+
+    const hdr = w.headersHtml({ available:true, grade:'D', score:40, testsPassed:5,
+      testsQuantity:12, failed:[{name:'content-security-policy'}], passed:[],
+      source:'MDN HTTP Observatory', sourceUrl:'https://x',
+      limits:'Grades HTTP security headers only. It does not test the server.' });
+    check('a poor header grade is not presented as a breach',
+      !/(hacked|compromised|breach|infected)/i.test(hdr.replace(/not .{0,40}compromised/i,'')));
+    check('the header grade states what it does not cover',
+      /does not test the server/i.test(hdr));
+    check('an unavailable header scan says so rather than scoring zero',
+      /could not be reached/i.test(w.headersHtml({ available:false,
+        note:'The header scanner could not be reached.' })));
+
+    const assess = w.assessOpportunities(trade, null, null, null);
+    check('the assessment covers nine areas', assess.areas.length === 9);
+    check('the assessment is not a single score', assess.score === undefined);
+    check('missing data lowers coverage rather than scoring badly',
+      assess.coverage <= 100 && assess.areas.some(a => a.level === 'unknown' || a.level === 'discovery'));
+    check('advertising is always discovery, never asserted',
+      assess.areas.find(a => a.key === 'ads').level === 'discovery');
+    check('the assessment says it is separate from the health score',
+      /separate from the website health score/i.test(assess.method));
+    check('a duplicate SPF record reaches the email area',
+      /more than one SPF/i.test(assess.areas.find(a => a.key === 'email').reasons.join(' ')));
+
+    const oa = w.oppAssessHtml(assess);
+    check('every assessment area is labelled with what was established',
+      (oa.match(/class="lvl"/g) || []).length === 9);
+
+    /* each new section must carry an include checkbox so it can be hidden */
+    const host = dom.window.document.createElement('div');
+    host.innerHTML = w.profileHtml(trade) + w.conversionHtml(trade) +
+      w.advertisingHtml(trade) + w.emailAuthHtml(trade) + oa;
+    w.injectSectionToggles(host, {});
+    check('each new section can be hidden from the customer',
+      host.querySelectorAll('.secinc').length === 5,
+      String(host.querySelectorAll('.secinc').length) + ' of 5');
+
+    /* the guide's own questions must not appear in customer-facing output */
+    const custSections = w.conversionHtml(trade) + w.advertisingHtml(trade);
+    check('internal questions are marked as such, not presented as findings',
+      !/class="ask"[^>]*>(?!\s*<strong>Worth asking)/.test(custSections));
+  }
+
   console.log(failures ? `\n${failures} FAILED\n` : '\nall checks passed\n');
   process.exit(failures ? 1 : 0);
 })();

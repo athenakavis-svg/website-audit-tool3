@@ -1,6 +1,7 @@
 // places — look up the business's Google listing and reviews.
 // Sells reputation management. Key stays server-side (Places has no CORS).
 // Needs env var GOOGLE_PLACES_KEY.
+import { summariseReviews } from './lib/sentiment.mjs';
 
 const hits = new Map();
 function rateLimited(ip){
@@ -30,6 +31,18 @@ const FIELDS = [
   'places.businessStatus','places.primaryTypeDisplayName','places.nationalPhoneNumber'
 ].join(',');
 
+/* Review text is deliberately not requested by default.
+ *
+ * Asking for places.reviews moves the call from the Pro SKU to the Enterprise
+ * SKU, and the free monthly allowance drops from 5,000 calls to 1,000. On a
+ * busy month that is the difference between paying nothing and paying for
+ * every call past the first thousand.
+ *
+ * Set PLACES_WITH_REVIEWS=1 in Netlify to turn it on. Sentiment reading is
+ * already built and will start working the moment review text arrives. */
+const WITH_REVIEWS = process.env.PLACES_WITH_REVIEWS === '1';
+const FIELDS_FULL = FIELDS + ',places.reviews';
+
 const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./,'').toLowerCase(); } catch { return ''; } };
 
 async function textSearch(query, key){
@@ -38,7 +51,7 @@ async function textSearch(query, key){
     headers: {
       'Content-Type': 'application/json',
       'X-Goog-Api-Key': key,
-      'X-Goog-FieldMask': FIELDS
+      'X-Goog-FieldMask': WITH_REVIEWS ? FIELDS_FULL : FIELDS
     },
     body: JSON.stringify({ textQuery: query, maxResultCount: 5 }),
     signal: AbortSignal.timeout(9000)
@@ -101,6 +114,16 @@ export default async (req) => {
       address: p.formattedAddress || null,
       phone: p.nationalPhoneNumber || null,
       rating: typeof p.rating === 'number' ? p.rating : null,
+      sentiment: WITH_REVIEWS
+        ? summariseReviews((p.reviews || []).map(r => ({
+            text: (r.text && r.text.text) || (r.originalText && r.originalText.text) || '',
+            rating: r.rating ?? null, time: r.publishTime || null
+            // reviewer names and photos are deliberately not carried through
+          })))
+        : { available: false, optedOut: true,
+            note: 'Review text is not requested, because asking for it moves the ' +
+                  'Places call to a more expensive tier. Set PLACES_WITH_REVIEWS=1 ' +
+                  'in Netlify to enable it.' },
       reviewCount: typeof p.userRatingCount === 'number' ? p.userRatingCount : 0,
       website: p.websiteUri || null,
       websiteMatches: domain ? hostOf(p.websiteUri) === domain : null,

@@ -104,6 +104,9 @@ function fail(msg){
       (d.noSite || !inc.fit ? '' : fitHtml(d, rec.psi, rec.places, rec.author, false)) +
       (inc.healthcare ? complianceHtml(d, false) : '') +
 
+      // 8b. How ready the site is to convert, framed for the customer
+      (inc.conversion === false ? '' : conversionHtml(d)) +
+
       // 9. The proposal itself
       (inc.quote ? quoteHtml(rec.products || [], rec.quote, rec.author, true) : '') +
 
@@ -116,6 +119,11 @@ function fail(msg){
       (d.noSite ? '' : auditHtml(d, 'detail')) +
       (d.noSite || !inc.seo ? '' : seoDetailHtml(d, rec.crawl)) +
       (d.noSite || !inc.setup ? '' : infraHtml(d)) +
+      (d.noSite || inc.emailauth === false ? '' : emailAuthHtml(d)) +
+      (d.noSite || inc.advertising === false ? '' : advertisingHtml(d)) +
+      (d.noSite || inc.profile === false ? '' : profileHtml(d)) +
+      (d.noSite || inc.headers === false ? '' : headersHtml(rec.observatory)) +
+      (inc.oppassess === false ? '' : oppAssessHtml(rec.oppAssess)) +
       (inc.speed ? psiHtml(rec.psi) : '') +
 
       disclaimerHtml(!!(rec.quote && Object.keys(rec.quote.prices || {}).length)) +

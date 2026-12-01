@@ -796,6 +796,67 @@ function detectCdn(headers){
   return null;
 }
 
+/* ── Email authentication ─────────────────────────────────────────────
+ * SPF and DMARC are public TXT records, so this is an objective reading of
+ * what is published, not an opinion about the mail setup.
+ *
+ * DKIM is deliberately reported as "not checked" rather than "missing":
+ * finding a DKIM record requires knowing the selector, and a selector cannot
+ * be enumerated from DNS. Saying it is missing when we simply did not look
+ * would be wrong, and it is the kind of wrong that sells something.
+ */
+function analyzeEmailAuth(txtRecords, dmarcRecords, infra){
+  const flat = (txtRecords || []).map(r => Array.isArray(r) ? r.join('') : String(r));
+  const spfRecords = flat.filter(t => /^v=spf1\b/i.test(t.trim()));
+  const dflat = (dmarcRecords || []).map(r => Array.isArray(r) ? r.join('') : String(r));
+  const dmarc = dflat.find(t => /^v=DMARC1\b/i.test(t.trim())) || null;
+
+  const out = {
+    checked: true,
+    spf: { found: spfRecords.length > 0, record: spfRecords[0] || null,
+           count: spfRecords.length,
+           multiple: spfRecords.length > 1,
+           all: null, note: null },
+    dmarc: { found: !!dmarc, record: dmarc, policy: null, pct: null,
+             reporting: false, note: null },
+    dkim: { checked: false,
+            note: 'Not checked. A DKIM record can only be found if the selector ' +
+                  'is already known, and selectors cannot be listed from DNS. ' +
+                  'Absence here is not evidence that DKIM is missing.' },
+    provider: infra.emailProvider || null,
+    hasMail: infra.hasEmail
+  };
+
+  if (out.spf.found){
+    const m = out.spf.record.match(/([~\-+?])all\b/i);
+    out.spf.all = m ? m[1] : null;
+    out.spf.note = m
+      ? ({ '-':'Strict: mail from anywhere else should be rejected.',
+           '~':'Soft fail: mail from anywhere else is accepted but marked.',
+           '+':'Permissive: this allows anyone to send as the domain.',
+           '?':'Neutral: the record states no opinion.' })[m[1]] || null
+      : 'No all mechanism, so the record does not say what to do with other senders.';
+    if (out.spf.multiple)
+      out.spf.note = 'More than one SPF record is published. Receivers treat that as ' +
+                     'an error, so SPF may be failing entirely.';
+  }
+
+  if (dmarc){
+    const pol = dmarc.match(/\bp\s*=\s*(none|quarantine|reject)\b/i);
+    out.dmarc.policy = pol ? pol[1].toLowerCase() : null;
+    const pct = dmarc.match(/\bpct\s*=\s*(\d{1,3})\b/i);
+    out.dmarc.pct = pct ? parseInt(pct[1], 10) : null;
+    out.dmarc.reporting = /\brua\s*=/i.test(dmarc);
+    out.dmarc.note = ({
+      none: 'Monitoring only. Nothing is blocked, but reports can be collected.',
+      quarantine: 'Failing mail is sent to spam.',
+      reject: 'Failing mail is rejected outright, which is the strongest setting.'
+    })[out.dmarc.policy] || null;
+  }
+
+  return out;
+}
+
 async function analyzeInfra(hostname, headers, registrarName){
   const out = {
     ip: null, reverseDns: null,
@@ -811,10 +872,14 @@ async function analyzeInfra(hostname, headers, registrarName){
   const bare = hostname.replace(/^www\./i, '');
 
   // DNS lookups run together; each failure is survivable on its own.
-  const [addr, ns, mx] = await Promise.all([
+  // SPF and DMARC are plain TXT records, so they add a few milliseconds
+  // alongside the lookups already in flight rather than a new round trip.
+  const [addr, ns, mx, txt, dmarcTxt] = await Promise.all([
     dns.lookup(hostname).catch(() => null),
     dns.resolveNs(bare).catch(() => []),
-    dns.resolveMx(bare).catch(() => [])
+    dns.resolveMx(bare).catch(() => []),
+    dns.resolveTxt(bare).catch(() => []),
+    dns.resolveTxt('_dmarc.' + bare).catch(() => [])
   ]);
 
   if (addr && addr.address){
@@ -830,6 +895,7 @@ async function analyzeInfra(hostname, headers, registrarName){
     .map(r => (r.exchange || '').toLowerCase()).filter(Boolean).slice(0, 5);
   out.hasEmail = out.mxHosts.length > 0;
   out.emailProvider = matchProvider(MAIL_PROVIDERS, out.mxHosts.join(' '));
+  out.email = analyzeEmailAuth(txt, dmarcTxt, out);
 
   // Who owns the IP block the site actually sits on.
   if (out.ip && !outOfTime()){
@@ -934,6 +1000,78 @@ async function analyzeTls(hostname, isHttps){
    ──────────────────────────────────────────── */
 const TECH = [
   // category, label, regex
+
+  /* ── Added for the intelligence upgrade. Additive only: no existing
+     fingerprint above was changed or removed. Every pattern here is our
+     own, written from each vendor's public install snippet. No Wappalyzer
+     or other copyleft ruleset is used. ── */
+  ['Advertising', 'TikTok Pixel',          /analytics\.tiktok\.com|ttq\.load\(/i],
+  ['Advertising', 'LinkedIn Insight Tag',  /snap\.licdn\.com\/li\.lms-analytics|_linkedin_partner_id/i],
+  ['Advertising', 'Pinterest Tag',         /s\.pinimg\.com\/ct\/core\.js|pintrk\(/i],
+  ['Advertising', 'Snap Pixel',            /sc-static\.net\/scevent|snaptr\(/i],
+  ['Advertising', 'X (Twitter) Pixel',     /static\.ads-twitter\.com\/uwt|twq\(/i],
+  ['Advertising', 'Reddit Pixel',          /www\.redditstatic\.com\/ads\/pixel|rdt\(/i],
+  ['Advertising', 'Microsoft Ads UET',     /bat\.bing\.com\/bat\.js|uetq/i],
+  ['Advertising', 'Criteo',                /static\.criteo\.net/i],
+  ['Advertising', 'Taboola',               /cdn\.taboola\.com/i],
+  ['Advertising', 'Outbrain',              /widgets\.outbrain\.com/i],
+
+  ['Analytics', 'Mixpanel',                /cdn\.mxpnl\.com|mixpanel\.init/i],
+  ['Analytics', 'Heap',                    /cdn\.heapanalytics\.com|heap\.load/i],
+  ['Analytics', 'Amplitude',               /cdn\.amplitude\.com|amplitude\.getInstance/i],
+  ['Analytics', 'Segment',                 /cdn\.segment\.com\/analytics\.js/i],
+  ['Analytics', 'Umami',                   /umami\.is\/script\.js|data-website-id/i],
+  ['Analytics', 'Yandex Metrica',          /mc\.yandex\.ru\/metrika/i],
+  ['Analytics', 'Crazy Egg',               /script\.crazyegg\.com/i],
+  ['Analytics', 'Lucky Orange',            /luckyorange\.com\/w\.js/i],
+
+  ['Email marketing', 'Klaviyo',           /static\.klaviyo\.com|klaviyo\.init/i],
+  ['Email marketing', 'ActiveCampaign',    /prism\.app-us1\.com|trackcmp\.net/i],
+  ['Email marketing', 'HubSpot',           /js\.hs-scripts\.com|js\.hsforms\.net/i],
+  ['Email marketing', 'Omnisend',          /omnisnippet1\.com/i],
+  ['Email marketing', 'Brevo',             /sibautomation\.com|sendinblue/i],
+  ['Email marketing', 'Drip',              /tag\.getdrip\.com/i],
+
+  ['Payments & store', 'Stripe',           /js\.stripe\.com/i],
+  ['Payments & store', 'PayPal',           /www\.paypal(objects)?\.com\/[^"']*(sdk|checkout)/i],
+  ['Payments & store', 'Square',           /squareup\.com\/[^"']*sqpaymentform|web\.squarecdn\.com/i],
+  ['Payments & store', 'BigCommerce',      /cdn\d*\.bigcommerce\.com/i],
+  ['Payments & store', 'Ecwid',            /app\.ecwid\.com|ecwid_script/i],
+  ['Payments & store', 'Magento',          /\/static\/version\d+\/frontend\/|Magento_/i],
+  ['Payments & store', 'Snipcart',         /cdn\.snipcart\.com/i],
+  ['Payments & store', 'Afterpay / Clearpay', /portal\.afterpay\.com|static\.afterpay\.com/i],
+  ['Payments & store', 'Klarna',           /x\.klarnacdn\.net/i],
+  ['Payments & store', 'Shop Pay',         /shop\.app\/pay|shopify_pay/i],
+
+  ['Booking', 'Lodgify',                   /lodgify\.com/i],
+  ['Booking', 'Square Appointments',       /squareup\.com\/appointments/i],
+  ['Booking', 'Housecall Pro',             /housecallpro\.com/i],
+  ['Booking', 'ServiceTitan',              /servicetitan\.com/i],
+  ['Booking', 'OpenTable',                 /opentable\.com\/(widget|restref)/i],
+  ['Booking', 'Resy',                      /resy\.com\/(widget|api)/i],
+  ['Booking', 'Toast',                     /toasttab\.com/i],
+
+  ['Chat & support', 'Zendesk',            /static\.zdassets\.com|zendesk\.com\/embeddable/i],
+  ['Chat & support', 'Crisp',              /client\.crisp\.chat/i],
+  ['Chat & support', 'Podium',             /podium\.com\/widget/i],
+  ['Chat & support', 'Birdeye',            /birdeye\.com\/(widget|embed)/i],
+
+  ['Security', 'Cloudflare Turnstile',     /challenges\.cloudflare\.com\/turnstile/i],
+  ['Security', 'reCAPTCHA',                /www\.google\.com\/recaptcha|recaptcha\/api\.js/i],
+  ['Security', 'hCaptcha',                 /hcaptcha\.com\/1\/api\.js/i],
+  ['Security', 'Sucuri',                   /sucuri\.net|X-Sucuri-ID/i],
+  ['Security', 'Wordfence',                /wordfence|wfls-/i],
+
+  ['Tag management', 'Google Tag Manager', /googletagmanager\.com\/gtm\.js/i],
+  ['Tag management', 'Tealium',            /tags\.tiqcdn\.com/i],
+  ['Tag management', 'Segment',            /cdn\.segment\.com/i],
+
+  ['Platform', 'Webflow',                  /webflow\.(js|com)|data-wf-(page|site)/i],
+  ['Platform', 'Joomla',                   /\/media\/jui\/|com_content|Joomla!/i],
+  ['Platform', 'Drupal',                   /drupal\.js|Drupal\.settings|\/sites\/default\/files/i],
+  ['Platform', 'Ghost',                    /ghost\.io|content\/themes\/casper/i],
+  ['Platform', 'Framer',                   /framerusercontent\.com/i],
+
   ['Analytics', 'Google Analytics 4',      /gtag\/js\?id=G-|googletagmanager\.com\/gtag/i],
   ['Analytics', 'Universal Analytics',     /google-analytics\.com\/analytics\.js|ga\(['"]create/i],
   ['Analytics', 'Google Tag Manager',      /googletagmanager\.com\/gtm\.js|GTM-[A-Z0-9]{4,}/],
@@ -1051,7 +1189,56 @@ function analyzeStack(html, headers){
     hasStore: has('Payments & store'),
     hasReviews: has('Reviews'),
     // spending on ads with nothing measuring the result
-    adsWithoutAnalytics: has('Advertising') && !has('Analytics')
+    adsWithoutAnalytics: has('Advertising') && !has('Analytics'),
+    advertising: advertisingIntel(byCategory)
+  };
+}
+
+/* Advertising intelligence.
+ *
+ * A pixel on a page proves the tag is installed. It does not prove a campaign
+ * is running, was ever running, or is spending anything. Neither Meta nor
+ * Google exposes an API that could verify that for a US small business: Meta's
+ * Ad Library API returns political and issue ads only outside the EU and UK,
+ * and Google's Ads Transparency Center has no public API at all. So this
+ * returns what was seen, says plainly that it is not verification, and carries
+ * the links for a human to check in ten seconds.
+ */
+function advertisingIntel(byCategory){
+  const pixels = byCategory['Advertising'] || [];
+  const tags   = byCategory['Tag management'] || [];
+  const stats  = byCategory['Analytics'] || [];
+
+  const PLATFORM = {
+    'Meta Pixel': 'Meta', 'TikTok Pixel': 'TikTok',
+    'LinkedIn Insight Tag': 'LinkedIn', 'Pinterest Tag': 'Pinterest',
+    'Snap Pixel': 'Snapchat', 'X (Twitter) Pixel': 'X',
+    'Reddit Pixel': 'Reddit', 'Google Ads tag': 'Google Ads',
+    'Microsoft Ads UET': 'Microsoft Ads'
+  };
+  const platforms = [...new Set(pixels.map(p => PLATFORM[p]).filter(Boolean))];
+
+  return {
+    // 1. technology detected
+    pixels,
+    platforms,
+    tagManagers: tags,
+    measurement: stats,
+    // 2. public activity independently verified: never, by design
+    campaignVerified: false,
+    verificationAvailable: false,
+    whyNot: 'Advertising activity cannot be confirmed automatically. Meta\u2019s ad ' +
+            'library API covers only political and issue ads outside the EU and UK, ' +
+            'and Google\u2019s Ads Transparency Center has no public API.',
+    // 3. where a person can check in a few seconds
+    checkLinks: [
+      { label: 'Google Ads Transparency Center', url: 'https://adstransparency.google.com/' },
+      { label: 'Meta Ad Library', url: 'https://www.facebook.com/ads/library/' }
+    ],
+    // 4. what to ask, since the scan cannot answer it
+    ask: 'Are you running any paid advertising on Google or social media at the moment?',
+    // an installed pixel with nothing measuring outcomes is a real observation
+    pixelWithoutMeasurement: pixels.length > 0 && stats.length === 0
   };
 }
 
@@ -1628,6 +1815,205 @@ function scoreAudit(seo, ux, fresh, blog, tlsInfo, stack) {
 }
 
 /* Best guess at the business name, used to look up their Google listing. */
+/* ── Business profile from structured data ────────────────────────────
+ * Parsed from JSON-LD already present in the HTML we fetched. Everything
+ * returned here was written by the business about itself. Nothing is
+ * inferred, and nothing BuzzBoard-style is invented: no employee counts,
+ * no revenue, no years in operation, no advertising budget.
+ * Schema.org is a vocabulary, not a service, so this costs nothing and
+ * adds no latency beyond parsing a string we already hold.
+ */
+const BIZ_TYPES = /^(Organization|Corporation|LocalBusiness|ProfessionalService|Store|Restaurant|Hotel|Dentist|Physician|LegalService|HomeAndConstructionBusiness|GeneralContractor|Plumber|Electrician|RoofingContractor|HVACBusiness|RealEstateAgent|BeautySalon|HairSalon|DaySpa|Veterinary|AutoRepair|FoodEstablishment|Bakery|Cafe|BarOrPub|LodgingBusiness|VacationRental|TravelAgency|InsuranceAgency|AccountingService|FinancialService|ChildCare|School|Gym|SportsClub|PetStore|Florist|Locksmith|MovingCompany|Landscaper|CleaningService)$/i;
+
+/* ── Conversion readiness ─────────────────────────────────────────────
+ * Whether the actions a visitor needs are visibly available, judged against
+ * what this kind of business actually needs. A restaurant and a contractor
+ * do not need the same things, so the expectations differ by type.
+ * Passive observation of public HTML only: nothing is submitted, booked or
+ * purchased. Runs on HTML already fetched, so it costs no extra request.
+ */
+const CONV_PROFILES = {
+  food:       { want:['menu','hours','phone','location','booking'], label:'Food and drink' },
+  lodging:    { want:['booking','photos','location','hours','reviews'], label:'Lodging or rental' },
+  trades:     { want:['quote','phone','form','area','reviews'], label:'Trade or home service' },
+  pro:        { want:['form','phone','booking','credentials'], label:'Professional service' },
+  retail:     { want:['store','search','phone','hours','location'], label:'Retail' },
+  health:     { want:['booking','phone','form','hours','location'], label:'Health or care' },
+  general:    { want:['phone','form','hours','location'], label:'General business' }
+};
+
+function conversionProfileFor(industry, stack, profile){
+  const t = ((profile && profile.types) || []).join(' ') + ' ' +
+            ((industry && industry.guess) || '');
+  if (/restaurant|food|bakery|cafe|bar|menu/i.test(t)) return 'food';
+  if (/hotel|lodging|vacation|rental|travel/i.test(t)) return 'lodging';
+  if (/contractor|plumb|electric|roof|hvac|landscap|clean|moving|locksmith|construction/i.test(t)) return 'trades';
+  if (/legal|account|financial|insurance|realestate|consult|professional/i.test(t)) return 'pro';
+  if (/store|shop|retail|florist|petstore/i.test(t) || (stack && stack.hasStore)) return 'retail';
+  if (/dentist|physician|health|medical|veterinar|spa|salon|childcare/i.test(t)) return 'health';
+  return 'general';
+}
+
+function analyzeConversion(html, ux, seo, stack, profile, industry){
+  const h = html;
+  const kind = conversionProfileFor(industry, stack, profile);
+  const want = CONV_PROFILES[kind].want;
+
+  const checks = {
+    phone:    { have: !!ux.hasTelLink, label:'Tappable phone number' },
+    form:     { have: ux.forms > 0, label:'Contact form' },
+    email:    { have: !!ux.hasMailLink, label:'Email link' },
+    booking:  { have: !!stack.hasBooking, label:'Online booking' },
+    store:    { have: !!stack.hasStore, label:'Online purchasing' },
+    chat:     { have: !!stack.hasChat, label:'Chat or messaging' },
+    hours:    { have: (profile && profile.hours.length > 0) ||
+                      /\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*\s*[:\-–]/i.test(h) ||
+                      /opening hours|business hours|hours of operation/i.test(h),
+                label:'Business hours shown' },
+    location: { have: !!(profile && profile.address) ||
+                      /itemprop=["']address|class=["'][^"']*address/i.test(h) ||
+                      /google\.com\/maps|maps\.google|openstreetmap/i.test(h),
+                label:'Address or map' },
+    quote:    { have: /request a quote|get a quote|free quote|free estimate|request an estimate/i.test(h),
+                label:'Quote or estimate request' },
+    menu:     { have: !!(profile && profile.hasMenu) || /\bmenu\b/i.test(h), label:'Menu' },
+    reviews:  { have: !!stack.hasReviews || /testimonial|reviews?\b/i.test(h),
+                label:'Reviews or testimonials' },
+    photos:   { have: (seo.imageCount || 0) >= 6, label:'A reasonable number of photos' },
+    newsletter:{ have: /newsletter|subscribe|sign ?up for/i.test(h), label:'Newsletter signup' },
+    faq:      { have: /\bfaq\b|frequently asked/i.test(h), label:'FAQ content' },
+    search:   { have: /type=["']search["']|role=["']search["']/i.test(h), label:'Site search' },
+    area:     { have: !!(profile && profile.areaServed.length) ||
+                      /areas? (we )?serve|service area|serving /i.test(h),
+                label:'Service area stated' },
+    credentials:{ have: /licen[sc]ed|insured|certified|accredited|member of/i.test(h),
+                label:'Credentials or trust signals' },
+    https:    { have: !!ux.https, label:'Secure connection' },
+    mobile:   { have: !!ux.mobileReady, label:'Mobile ready' }
+  };
+
+  const expected = want.map(k => ({ key:k, ...checks[k] })).filter(c => c.label);
+  const missing  = expected.filter(c => !c.have);
+  const present  = expected.filter(c => c.have);
+
+  // Anything true outside the expected set is still worth showing as a strength.
+  const extras = Object.entries(checks)
+    .filter(([k, c]) => c.have && !want.includes(k))
+    .map(([k, c]) => ({ key:k, ...c }));
+
+  return {
+    businessKind: kind,
+    businessKindLabel: CONV_PROFILES[kind].label,
+    expected: expected.map(c => ({ key:c.key, label:c.label, have:c.have })),
+    present: present.map(c => c.label),
+    missing: missing.map(c => c.label),
+    extras: extras.map(c => c.label),
+    score: expected.length ? Math.round((present.length / expected.length) * 100) : null,
+    note: 'Based on what is visible in the public page. Something not found here ' +
+          'may still exist elsewhere on the site.'
+  };
+}
+
+function analyzeProfile(html, finalUrl){
+  const out = {
+    found: false, types: [], name: null, legalName: null, description: null,
+    categories: [], address: null, addressParts: null, phone: null, email: null,
+    geo: null, areaServed: [], hours: [], priceRange: null, locations: 0,
+    language: null, sameAs: [], hasMenu: false, hasOffers: false,
+    products: [], founded: null, source: 'schema.org JSON-LD'
+  };
+
+  const langM = html.match(/<html[^>]*\blang\s*=\s*["']([a-z-]{2,10})["']/i);
+  if (langM) out.language = langM[1];
+
+  const nodes = [];
+  for (const m of html.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)){
+    let j; try { j = JSON.parse(m[1].trim()); } catch { continue; }
+    const list = Array.isArray(j) ? j : (j['@graph'] ? j['@graph'] : [j]);
+    for (const n of list) if (n && typeof n === 'object') nodes.push(n);
+  }
+  if (!nodes.length) return out;
+
+  const typeOf = n => [].concat(n['@type'] || []).filter(t => typeof t === 'string');
+  const biz = nodes.filter(n => typeOf(n).some(t => BIZ_TYPES.test(t)));
+  if (!biz.length) return out;
+
+  out.found = true;
+  const take = (k) => { for (const n of biz){ if (n[k]) return n[k]; } return null; };
+
+  biz.forEach(n => typeOf(n).forEach(t => { if (!out.types.includes(t)) out.types.push(t); }));
+  out.name        = clean1(take('name'));
+  out.legalName   = clean1(take('legalName'));
+  out.description = clean1(take('description'), 400);
+  out.priceRange  = clean1(take('priceRange'), 20);
+  out.founded     = clean1(take('foundingDate'), 20);
+  out.locations   = biz.filter(n => n.address).length;
+
+  const a = take('address');
+  if (a && typeof a === 'object'){
+    out.addressParts = {
+      street: clean1(a.streetAddress), city: clean1(a.addressLocality),
+      region: clean1(a.addressRegion), postcode: clean1(a.postalCode),
+      country: clean1(a.addressCountry && (a.addressCountry.name || a.addressCountry))
+    };
+    out.address = [out.addressParts.street, out.addressParts.city,
+                   out.addressParts.region, out.addressParts.postcode]
+                  .filter(Boolean).join(', ') || null;
+  } else if (typeof a === 'string') out.address = clean1(a, 160);
+
+  out.phone = clean1(take('telephone'), 40);
+  out.email = clean1(take('email'), 120);
+
+  const g = take('geo');
+  if (g && g.latitude && g.longitude) out.geo = { lat: g.latitude, lng: g.longitude };
+
+  [].concat(take('areaServed') || []).forEach(x => {
+    const v = clean1(typeof x === 'string' ? x : (x && (x.name || x.addressRegion)), 80);
+    if (v && !out.areaServed.includes(v)) out.areaServed.push(v);
+  });
+
+  [].concat(take('openingHoursSpecification') || []).forEach(h => {
+    if (!h || typeof h !== 'object') return;
+    const day = [].concat(h.dayOfWeek || []).map(d =>
+      clean1(String(d).replace(/^.*\//, ''), 12)).filter(Boolean).join(', ');
+    if (day && h.opens) out.hours.push(`${day} ${h.opens}${h.closes ? '-' + h.closes : ''}`);
+  });
+  if (!out.hours.length){
+    [].concat(take('openingHours') || []).forEach(h => {
+      const v = clean1(h, 40); if (v) out.hours.push(v);
+    });
+  }
+
+  [].concat(take('sameAs') || []).forEach(u => {
+    const v = clean1(u, 200); if (v && !out.sameAs.includes(v)) out.sameAs.push(v);
+  });
+
+  nodes.forEach(n => {
+    const t = typeOf(n);
+    if (t.some(x => /^(Product|Service|Offer)$/i.test(x))){
+      const v = clean1(n.name, 80);
+      if (v && out.products.length < 8 && !out.products.includes(v)) out.products.push(v);
+    }
+    if (t.some(x => /^Menu$/i.test(x))) out.hasMenu = true;
+    if (n.makesOffer || n.offers) out.hasOffers = true;
+  });
+
+  const cat = take('additionalType') || take('knowsAbout');
+  [].concat(cat || []).forEach(c => {
+    const v = clean1(typeof c === 'string' ? c : c && c.name, 60);
+    if (v && !out.categories.includes(v)) out.categories.push(v);
+  });
+
+  return out;
+}
+
+function clean1(v, max = 120){
+  if (v == null) return null;
+  const s = String(typeof v === 'object' ? (v.name || '') : v)
+    .replace(/\s+/g, ' ').trim();
+  return s ? s.slice(0, max) : null;
+}
+
 function deriveBusiness(html, finalUrl){
   const siteName = metaByName(html, 'og:site_name', 'property');
   const titleM = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
@@ -1788,6 +2174,12 @@ exports.handler = async (event) => {
     const industry = analyzeIndustry(body, stack, ux);
     const scored = scoreAudit(seo, ux, fresh, blog, tlsInfo, stack);
 
+    /* New, additive. Both read HTML already fetched, so neither adds a
+       request or affects the time budget, and neither feeds scoreAudit:
+       the health score is unchanged. */
+    const profile = analyzeProfile(body, finalUrl);
+    const conversion = analyzeConversion(body, ux, seo, stack, profile, industry);
+
     return {
       statusCode: 200,
       headers: cors,
@@ -1801,7 +2193,8 @@ exports.handler = async (event) => {
         seo, ux, freshness: fresh, blog, domain, archive, social,
         infra, tls: tlsInfo, stack, brand, industry,
         local, content, indexability, placeholder,
-        business: deriveBusiness(body, finalUrl)
+        business: deriveBusiness(body, finalUrl),
+        profile, conversion
       })
     };
   } catch (e) {

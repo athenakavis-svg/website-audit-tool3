@@ -243,6 +243,8 @@ function subjLen(){
 }
 let shareLink = '';
 let lastCrawl = null;
+let lastObs = null;         /* MDN Observatory security headers */
+let lastOppAssess = null;   /* the nine-area opportunity assessment */
 
 /* ── identity ── */
 function loadAuthor(){
@@ -358,6 +360,7 @@ $('#pform').addEventListener('submit', async e => {
   $('#status').classList.add('on');
   $('#statusText').textContent = 'Checking domains and listings\u2026';
   lastAudit = null; lastPsi = null; lastPlaces = null; lastCrawl = null;
+  lastObs = null; lastOppAssess = null;
   picked = new Set(); dismissed = new Set(); oppState = {};
   quote = { prices:{}, terms:{}, qty:{}, tier:{}, detail:{}, customs:[], intro:'', total:'' };
   shareLink = ''; mailEdited = false;
@@ -434,6 +437,7 @@ $('#form').addEventListener('submit', async e => {
   $('#report').classList.remove('on');
   $('#status').classList.add('on');
   lastAudit = null; lastPsi = null; lastPlaces = null; lastCrawl = null;
+  lastObs = null; lastOppAssess = null;
   suggested = {}; picked = new Set(); dismissed = new Set(); oppState = {};
   quote = { prices:{}, terms:{}, qty:{}, customs:[], intro:'', total:'' };
   shareLink = ''; mailEdited = false;
@@ -452,10 +456,12 @@ $('#form').addEventListener('submit', async e => {
     if (data.error) throw new Error(data.error);
 
     lastAudit = data;
+    reassessOpportunities();
     renderLive();
     runPsi(data.finalUrl);
     runPlaces(data.business);
     runCrawl(data.finalUrl, data.freshness && data.freshness.sitemapUrl);
+    runObservatory(data.finalUrl);
   } catch (err) {
     $('#error').innerHTML = '<strong>The check did not finish.</strong>' + esc(err.message || 'Something went wrong.');
     $('#error').classList.add('on');
@@ -648,10 +654,22 @@ function renderLive(rebuildOnly){
     '<div id="fitSlot"></div>' +
     '<div id="mktgSlot"></div>' +
     winsHtml(d, lastPsi, places) +
+    /* Everything the scan and the integrations gathered is shown here first.
+       Each section carries its own include checkbox, so hiding a section from
+       the customer's report is one click and never hides it from you. */
+    oppAssessHtml(lastOppAssess) +
+    conversionHtml(d) +
+    profileHtml(d) +
+    advertisingHtml(d) +
+    emailAuthHtml(d) +
     techProfileHtml(d) +
     auditHtml(d) +
     '<div id="seoSlot">' + seoDetailHtml(d, lastCrawl) + '</div>' +
     infraHtml(d) +
+    '<div id="obsSlot">' + (lastObs ? headersHtml(lastObs) :
+      '<div class="sect noprint" data-sec="headers"><h3>Security headers</h3>' +
+      '<div class="pending"><span class="dot"></span>Checking the security headers.</div>' +
+      '</div>') + '</div>' +
     '<div id="psiSlot">' + (lastPsi ? psiHtml(lastPsi) : '<div class="sect noprint" data-sec="speed">' +
       '<h3>Speed and experience, measured by Google</h3>' +
       '<div class="pending"><span class="dot"></span>Running Google’s Lighthouse test. This usually takes 15 to 30 seconds.</div>' +
@@ -880,6 +898,34 @@ async function runPsi(url){
   renderPitch();
 }
 
+/* Security headers. A separate endpoint and a slow one, so it never blocks
+   the audit: the section shows a pending state and fills in when it lands.
+   A failure here is silent beyond the section saying it could not check. */
+async function runObservatory(url){
+  try {
+    const res = await fetch('/.netlify/functions/observatory', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ url })
+    });
+    lastObs = await res.json();
+  } catch {
+    lastObs = { available:false, note:'The header scanner could not be reached.' };
+  }
+  const slot = $('#obsSlot');
+  if (slot) slot.innerHTML = headersHtml(lastObs);
+  reassessOpportunities();
+  refreshReportChrome();
+}
+
+/* Recomputed whenever a new input lands, since the assessment reads the
+   audit, Places and the header grade together. */
+function reassessOpportunities(){
+  if (!lastAudit) { lastOppAssess = null; return; }
+  lastOppAssess = assessOpportunities(lastAudit, lastPsi, lastPlaces, lastObs);
+  const slot = document.querySelector('[data-sec="oppassess"]');
+  if (slot) slot.outerHTML = oppAssessHtml(lastOppAssess);
+}
+
 async function runPlaces(business){
   lastPlaces = await fetchPlaces(business);
   renderFit();
@@ -888,6 +934,7 @@ async function runPlaces(business){
   if (!slot) return;
   const usable = lastPlaces && lastPlaces.found !== undefined ? lastPlaces : null;
   slot.innerHTML = marketingHtml(lastAudit, usable);
+  reassessOpportunities();
   refreshReportChrome();
 }
 
@@ -1037,7 +1084,8 @@ function wireSave(){
         method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({ audit: lastAudit, psi: lastPsi, places: lastPlaces, crawl: lastCrawl,
           prospect: lastAudit && lastAudit.prospect ? lastAudit.prospect : null,
-          products: [...picked], quote: quote, include: include, mode: exportMode, author: author })
+          products: [...picked], quote: quote, include: include, mode: exportMode, author: author,
+          observatory: lastObs, oppAssess: lastOppAssess })
       });
       const out = await readJson(res, 'save');
       if (out.error) throw new Error(out.error);
