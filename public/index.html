@@ -1,6 +1,48 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>
+/* Theme, applied before first paint so there is no flash of the wrong one.
+   Three settings: system, light, dark. "system" stores nothing beyond the
+   word itself and follows the device, which is what most people expect a
+   default to do. Deliberately inline and tiny: anything loaded later would
+   paint the wrong theme first. */
+(function(){
+  var KEY = 'wan-theme';
+  var pref;
+  try { pref = localStorage.getItem(KEY) || 'system'; } catch (e) { pref = 'system'; }
+  var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+  function resolve(p){ return p === 'dark' || (p === 'system' && mq && mq.matches) ? 'dark' : 'light'; }
+  function apply(p){
+    document.documentElement.setAttribute('data-theme', resolve(p));
+    document.documentElement.setAttribute('data-theme-pref', p);
+  }
+  apply(pref);
+  /* follow the device while the setting is on system */
+  if (mq && mq.addEventListener) mq.addEventListener('change', function(){
+    var cur; try { cur = localStorage.getItem(KEY) || 'system'; } catch (e) { cur = 'system'; }
+    if (cur === 'system') apply(cur);
+  });
+  /* One delegated listener covers controls that are built later, such as
+     the customer page's nav. The selected state is pure CSS, driven by the
+     data-theme-pref attribute, so there is nothing to keep in sync. */
+  document.addEventListener('click', function(e){
+    var b = e.target.closest && e.target.closest('[data-theme-set]');
+    if (b) window.__theme.set(b.getAttribute('data-theme-set'));
+  });
+  window.__theme = {
+    get: function(){ try { return localStorage.getItem(KEY) || 'system'; } catch (e) { return 'system'; } },
+    set: function(p){
+      if (p !== 'light' && p !== 'dark') p = 'system';
+      try { localStorage.setItem(KEY, p); } catch (e) {}
+      apply(p);
+      return p;
+    },
+    resolved: function(){ return document.documentElement.getAttribute('data-theme'); }
+  };
+})();
+</script>
+
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Website Health Check</title>
@@ -56,6 +98,14 @@
         <span class="ab-count" id="abCount">0</span> selected
         <span class="ab-qlabel">Quote &amp; send</span>
       </button>
+      <div class="themesel" id="themeSel" role="group" aria-label="Appearance">
+        <button type="button" data-theme-set="system" title="Follow the device setting">
+          <span class="ts-i" aria-hidden="true">&#9671;</span><span class="ts-t">Auto</span></button>
+        <button type="button" data-theme-set="light" title="Always light">
+          <span class="ts-i" aria-hidden="true">&#9788;</span><span class="ts-t">Light</span></button>
+        <button type="button" data-theme-set="dark" title="Always dark">
+          <span class="ts-i" aria-hidden="true">&#9790;</span><span class="ts-t">Dark</span></button>
+      </div>
       <button type="button" class="ab-me" id="abMe" title="Your details" hidden>
         <span id="abInit">&mdash;</span>
       </button>
@@ -549,6 +599,9 @@ function renderOverview(){
   const d = lastAudit;
   const places = lastPlaces && lastPlaces.found !== undefined ? lastPlaces : null;
   el.innerHTML =
+    /* The pre-call summary sits first, because it is what the guide reads
+       in the seconds before the customer picks up. */
+    summaryHtml(businessSummary(d, places)) +
     glanceHtml(d, lastPsi, places, suggested) +
     startHereHtml(d, lastPsi, places, suggested, picked) +
     winsHtml(d, lastPsi, places) +
@@ -935,6 +988,7 @@ async function runPlaces(business){
   const usable = lastPlaces && lastPlaces.found !== undefined ? lastPlaces : null;
   slot.innerHTML = marketingHtml(lastAudit, usable);
   reassessOpportunities();
+  renderOverview();   /* the pre-call summary quotes the Google rating */
   refreshReportChrome();
 }
 

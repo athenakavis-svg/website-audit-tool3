@@ -2311,9 +2311,19 @@ function buildCustomerNav(reportEl){
   const nav = document.createElement('nav');
   nav.className = 'crnav';
   nav.setAttribute('aria-label', 'Report sections');
+  /* Customers read this on a phone, often in the evening, so the
+     appearance control belongs here too. It does not affect the PDF. */
   nav.innerHTML = `<div class="crnav-in">${items.map(i =>
     `<a href="#${esc(reportEl.querySelector(`[data-sec="${i.sec}"]`).id)}"
-        data-target="${esc(i.sec)}">${esc(i.label)}</a>`).join('')}</div>`;
+        data-target="${esc(i.sec)}">${esc(i.label)}</a>`).join('')}</div>
+    <div class="themesel crnav-theme noprint" role="group" aria-label="Appearance">
+      <button type="button" data-theme-set="system" title="Follow your device setting">
+        <span class="ts-i" aria-hidden="true">&#9671;</span><span class="ts-t">Auto</span></button>
+      <button type="button" data-theme-set="light" title="Always light">
+        <span class="ts-i" aria-hidden="true">&#9788;</span><span class="ts-t">Light</span></button>
+      <button type="button" data-theme-set="dark" title="Always dark">
+        <span class="ts-i" aria-hidden="true">&#9790;</span><span class="ts-t">Dark</span></button>
+    </div>`;
   reportEl.parentNode.insertBefore(nav, reportEl);
 
   nav.querySelectorAll('a').forEach(a => a.addEventListener('click', e => {
@@ -2822,6 +2832,187 @@ function injectSectionToggles(root, inc){
   });
 }
 
+/* ══ Business summary ════════════════════════════════════════════════
+ * A paragraph the guide can read before dialling.
+ *
+ * Deterministic templates, assembled only from what the scan actually
+ * established. There is no model here and no inference: if the site does
+ * not say it, the summary does not either. Anything the scan could not
+ * establish is listed separately as a thing to ask, rather than guessed
+ * at and stated, because reading an invented detail back to a business
+ * owner is the fastest way to lose the call.
+ */
+function businessSummary(d, places){
+  if (!d) return null;
+  const p = d.profile || {}, c = d.conversion || null, inf = d.infra || {},
+        st = d.stack || {}, plat = d.platform || {}, biz = d.business || {},
+        seo = d.seo || {}, bl = d.blog || {};
+  const pl = (places && places.found) ? places : null;
+
+  const said = [];      /* sentences, each from an established fact */
+  const unknown = [];   /* what to ask, because the scan could not tell */
+
+  /* who they are */
+  const name = (p.found && p.name) || (pl && pl.name) || biz.name || null;
+  const kind = (p.found && p.types && p.types.length) ? p.types[0].replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()
+             : (pl && pl.category) ? String(pl.category).toLowerCase()
+             : (c && c.businessKindLabel) ? c.businessKindLabel.toLowerCase()
+             : null;
+  const where = (p.found && p.addressParts && p.addressParts.city) ? p.addressParts.city
+              : (pl && pl.address) ? String(pl.address).split(',').slice(-3, -2)[0] || null
+              : null;
+
+  if (name && kind && where) said.push(`${name} is a ${kind} in ${where.trim()}.`);
+  else if (name && kind)     said.push(`${name} is a ${kind}.`);
+  else if (name)             said.push(`The site belongs to ${name}.`);
+  else                       unknown.push('what the business is called, since the page does not say it plainly');
+
+  if (!kind) unknown.push('what they actually do, since nothing on the page states it');
+
+  /* service area, which matters for anyone selling local visibility */
+  if (p.found && p.areaServed && p.areaServed.length)
+    said.push(`They say they serve ${listPhrase(p.areaServed.slice(0, 4))}.`);
+  if (p.found && p.locations > 1)
+    said.push(`The markup lists ${p.locations} locations.`);
+
+  /* reputation, only where there is a listing to read it from */
+  if (pl && pl.rating && pl.reviewCount)
+    said.push(`Google shows ${pl.rating} stars from ${pl.reviewCount} reviews.`);
+  else if (pl) said.push('They have a Google listing, but no rating was returned for it.');
+  else unknown.push('whether they manage a Google business listing, since none was matched automatically');
+
+  /* what the site runs on */
+  const built = plat.primary || (plat.detected && plat.detected[0]) || null;
+  if (built) said.push(`The site is built on ${built}.`);
+  else unknown.push('what the site is built on, since nothing identifiable was found');
+
+  if (inf.host) said.push(`It is hosted with ${inf.host}.`);
+  if (inf.registrar) said.push(`The domain is registered with ${inf.registrar}.`);
+  if (inf.hasEmail && inf.emailProvider) said.push(`Email runs through ${inf.emailProvider}.`);
+  else if (!inf.hasEmail) said.push('No mail servers are published for the domain, so the domain itself is not set up to receive email.');
+
+  /* how enquiries arrive, which is the part that sells */
+  if (c){
+    if (c.present.length)
+      said.push(`The page already has ${listPhrase(c.present.map(x => article(convPhrase(x))))}.`);
+    if (c.missing.length)
+      said.push(`For ${kindPhrase(c.businessKindLabel)}, it has ${listPhrase(c.missing.map(x => 'no ' + convPhrase(x)))}.`);
+  }
+
+  /* marketing signals */
+  const px = (st.advertising && st.advertising.pixels) || [];
+  if (px.length) said.push(`Advertising tags are installed for ${listPhrase((st.advertising.platforms.length ? st.advertising.platforms : px).slice(0, 4))}, though whether any campaign is running cannot be told from the page.`);
+  else unknown.push('whether they are spending anything on advertising, since no advertising tags are present');
+
+  if (bl.feedFound || bl.blogUrlFound){
+    if (bl.monthsSinceLast != null)
+      said.push(bl.monthsSinceLast >= 12
+        ? `There is a blog, but the most recent post is about ${Math.round(bl.monthsSinceLast)} months old.`
+        : `There is a blog, last updated about ${Math.round(bl.monthsSinceLast)} months ago.`);
+    else said.push('There is a blog, though no post date could be read.');
+  }
+
+  /* the one thing most worth opening on */
+  const lead = openerFor(d, c, pl, inf);
+
+  return {
+    name, kind, where,
+    lead,
+    sentences: said,
+    unknowns: unknown,
+    note: 'Built only from what the scan could establish. Nothing here is ' +
+          'inferred, so anything it does not mention is genuinely unknown ' +
+          'rather than assumed to be fine.'
+  };
+}
+
+/* The checklist labels are written to head a column, so they read badly in
+   a sentence: "the page is missing tappable phone number". This maps each to
+   a noun phrase that reads as English either way. */
+const CONV_PHRASE = {
+  'Tappable phone number'      : 'tappable phone number',
+  'Contact form'               : 'contact form',
+  'Online booking'             : 'online booking',
+  'Online purchasing'          : 'way to buy online',
+  'Business hours shown'       : 'opening hours',
+  'Quote or estimate request'  : 'way to ask for a quote',
+  'Menu'                       : 'menu',
+  'Reviews or testimonials'    : 'reviews or testimonials',
+  'A reasonable number of photos': 'real set of photos',
+  'Site search'                : 'site search',
+  'Service area stated'        : 'stated service area',
+  'Credentials or trust signals': 'credentials or trust signals',
+  'Address or map'             : 'address or map'
+};
+/* The business-kind labels are column headings too: "For a food and drink"
+   is not a sentence. These are the forms that read correctly inline. */
+const KIND_PHRASE = {
+  'Food and drink'       : 'a food or drink business',
+  'Lodging or rental'    : 'a place people book to stay',
+  'Trade or home service': 'a trade or home service',
+  'Professional service' : 'a professional service',
+  'Retail'               : 'a shop',
+  'Health or care'       : 'a health or care business',
+  'General business'     : 'a business like this'
+};
+function kindPhrase(label){
+  return KIND_PHRASE[label] || 'a ' + String(label || 'business').toLowerCase();
+}
+
+function convPhrase(label){
+  return CONV_PHRASE[label] || lowerFirst(label);
+}
+/* "a menu", "an address or map". Plurals take no article. */
+function article(phrase){
+  const p = String(phrase);
+  if (/^(reviews|credentials|opening hours|online booking|site search)/.test(p)) return p;
+  return (/^[aeiou]/i.test(p) ? 'an ' : 'a ') + p;
+}
+
+function lowerFirst(s){
+  const t = String(s || '');
+  return t.charAt(0).toLowerCase() + t.slice(1);
+}
+
+/* Picks the single most defensible opening observation. Ordered by how
+   hard the finding is, not by what is easiest to sell against. */
+function openerFor(d, c, pl, inf){
+  const ux = d.ux || {}, tls = d.tls || {}, dom = d.domain || {};
+  if (dom.daysToExpiry != null && dom.daysToExpiry < 60)
+    return `Their domain expires in ${dom.daysToExpiry} days, which is worth raising first.`;
+  if (!ux.https)
+    return 'The site is not served over HTTPS, which browsers now warn visitors about.';
+  if (tls.checked && tls.valid === false)
+    return 'There is a certificate problem, so some visitors are seeing a browser warning.';
+  if (!inf.hasEmail)
+    return 'The domain has no mail servers, so they are almost certainly using a free email address rather than one at their own domain.';
+  if (!ux.mobileReady)
+    return 'The site has no mobile viewport set, so it will not lay out properly on a phone.';
+  if (c && c.missing.length >= 3)
+    return `For ${kindPhrase(c.businessKindLabel)}, the page is missing most of what a visitor arrives looking for.`;
+  if (!pl)
+    return 'No Google listing was matched for them, which is worth confirming before anything else.';
+  if (c && c.missing.length)
+    return `The page is missing ${listPhrase(c.missing.map(lowerFirst))}, which is the most concrete thing to open on.`;
+  return 'Nothing is obviously broken, so this is a conversation about growth rather than repair.';
+}
+
+/* The summary, as a panel. Guide-facing only: it names what is unknown,
+   which is not something to put in front of a customer. */
+function summaryHtml(sum){
+  if (!sum) return '';
+  return `<section class="ovsec nocust" data-sec="summary" id="sec-summary">
+    <h2>Before you dial</h2>
+    <p class="leadline">${esc(sum.lead)}</p>
+    <ul class="sumlist">${sum.sentences.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+    ${sum.unknowns.length ? `<div class="sumask">
+      <h3>The scan could not tell you</h3>
+      <ul>${sum.unknowns.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+    </div>` : ''}
+    <p class="small muted">${esc(sum.note)}</p>
+  </section>`;
+}
+
 /* ══ Intelligence sections ═══════════════════════════════════════════ */
 
 /* Business profile, read from the page's own structured data. Nothing here
@@ -2873,7 +3064,7 @@ function conversionHtml(d){
   const cls = c.score >= 80 ? 'ok' : c.score >= 50 ? 'warn' : 'bad';
   return `<section class="ovsec" data-sec="conversion" id="sec-conversion">
     <h2>How ready the site is to turn visitors into customers</h2>
-    <p class="muted">Judged as a <strong>${esc(c.businessKindLabel.toLowerCase())}</strong>,
+    <p class="muted">Judged as <strong>${esc(kindPhrase(c.businessKindLabel))}</strong>,
     because that changes what a visitor arrives looking for. A restaurant needs a menu
     and hours; a plumber needs a phone number and a service area.</p>
     <div class="convbar"><div class="convfill ${cls}" style="width:${c.score}%"></div></div>
@@ -3048,7 +3239,7 @@ function assessOpportunities(d, psi, places, obs){
     const r = conv.missing.map(m => `No ${m.toLowerCase()} found on the page`);
     if (!ux.mobileReady) r.unshift('No mobile viewport tag');
     add('website', r.length >= 3 ? 'high' : r.length ? 'potential' : 'none', r,
-        r.length ? `For a ${conv.businessKindLabel.toLowerCase()}, how do most enquiries reach you at the moment?` : null);
+        r.length ? `For ${kindPhrase(conv.businessKindLabel)}, how do most enquiries reach you at the moment?` : null);
   } else add('website', 'unknown', ['The page could not be read in enough detail'], null);
 
   /* local visibility */

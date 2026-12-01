@@ -502,6 +502,70 @@ const check = (name, ok, extra) => {
       !/class="ask"[^>]*>(?!\s*<strong>Worth asking)/.test(custSections));
   }
 
+  /* ── Appearance ────────────────────────────────────────────────────
+     The theme is applied by an inline script in <head> so the page never
+     paints the wrong one first, which means it has to be tested by loading
+     the document rather than by calling a function. */
+  {
+    const fs2 = require('fs'), path2 = require('path');
+    const { JSDOM } = require('jsdom');
+    const shell = fs2.readFileSync(path2.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+
+    const boot = (prefersDark, stored) => new JSDOM(shell, {
+      runScripts:'dangerously', pretendToBeVisual:true,
+      beforeParse(w){
+        const store = {};
+        if (stored !== undefined) store['wan-theme'] = stored;
+        Object.defineProperty(w, 'localStorage', { value:{
+          getItem: k => (k in store ? store[k] : null),
+          setItem: (k,v) => { store[k] = String(v); },
+          removeItem: k => { delete store[k]; } }});
+        w.matchMedia = q => ({ matches: /dark/.test(q) && prefersDark,
+          addEventListener(){}, removeEventListener(){}, media:q });
+        w.__store = store;
+      }
+    });
+    const theme = d => d.window.document.documentElement.dataset.theme;
+    const pref  = d => d.window.document.documentElement.dataset.themePref;
+
+    check('a light device with no choice saved gets light', theme(boot(false)) === 'light');
+    check('a dark device with no choice saved gets dark',   theme(boot(true))  === 'dark');
+    check('the default is recorded as following the device', pref(boot(false)) === 'system');
+    check('choosing light overrides a dark device', theme(boot(true,  'light')) === 'light');
+    check('choosing dark overrides a light device', theme(boot(false, 'dark'))  === 'dark');
+    check('a corrupt saved value falls back to light', theme(boot(false, 'nonsense')) === 'light');
+
+    const d2 = boot(false);
+    const hit = sel => d2.window.document.querySelector(sel)
+      .dispatchEvent(new d2.window.MouseEvent('click', { bubbles:true }));
+    check('the appearance control is in the app bar',
+      !!d2.window.document.querySelector('.appbar .themesel'));
+    check('all three options are offered',
+      d2.window.document.querySelectorAll('.appbar [data-theme-set]').length === 3);
+    hit('[data-theme-set="dark"]');
+    check('picking dark switches the page', theme(d2) === 'dark');
+    check('and the choice survives a reload', d2.window.__store['wan-theme'] === 'dark');
+    hit('[data-theme-set="system"]');
+    check('going back to automatic follows the device again', theme(d2) === 'light');
+
+    /* the customer page builds its own control, so it needs its own check */
+    check('the customer report offers the control too',
+      /data-theme-set="dark"/.test(fs2.readFileSync(
+        path2.join(__dirname, '..', 'public', 'app.js'), 'utf8')));
+
+    /* the two things that would be wrong to theme */
+    const css = fs2.readFileSync(path2.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
+    check('printed output is forced back to light whatever the screen theme',
+      /@media print\{[\s\S]{0,400}?html\[data-theme="dark"\][\s\S]{0,600}?--paper:#ffffff/.test(css));
+    check('the control itself is never printed',
+      /@media print\{\s*\.themesel\{display:none !important\}\s*\}/.test(css));
+    check('inverted components do not reuse the text colour as a background',
+      !/background(-color)?:\s*var\(--ink\)/.test(css));
+    check('the dark theme is defined entirely in tokens',
+      (css.match(/html\[data-theme="dark"\]/g) || []).length <= 4,
+      String((css.match(/html\[data-theme="dark"\]/g) || []).length) + ' rules');
+  }
+
   console.log(failures ? `\n${failures} FAILED\n` : '\nall checks passed\n');
   process.exit(failures ? 1 : 0);
 })();

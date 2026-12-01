@@ -1,6 +1,48 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>
+/* Theme, applied before first paint so there is no flash of the wrong one.
+   Three settings: system, light, dark. "system" stores nothing beyond the
+   word itself and follows the device, which is what most people expect a
+   default to do. Deliberately inline and tiny: anything loaded later would
+   paint the wrong theme first. */
+(function(){
+  var KEY = 'wan-theme';
+  var pref;
+  try { pref = localStorage.getItem(KEY) || 'system'; } catch (e) { pref = 'system'; }
+  var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+  function resolve(p){ return p === 'dark' || (p === 'system' && mq && mq.matches) ? 'dark' : 'light'; }
+  function apply(p){
+    document.documentElement.setAttribute('data-theme', resolve(p));
+    document.documentElement.setAttribute('data-theme-pref', p);
+  }
+  apply(pref);
+  /* follow the device while the setting is on system */
+  if (mq && mq.addEventListener) mq.addEventListener('change', function(){
+    var cur; try { cur = localStorage.getItem(KEY) || 'system'; } catch (e) { cur = 'system'; }
+    if (cur === 'system') apply(cur);
+  });
+  /* One delegated listener covers controls that are built later, such as
+     the customer page's nav. The selected state is pure CSS, driven by the
+     data-theme-pref attribute, so there is nothing to keep in sync. */
+  document.addEventListener('click', function(e){
+    var b = e.target.closest && e.target.closest('[data-theme-set]');
+    if (b) window.__theme.set(b.getAttribute('data-theme-set'));
+  });
+  window.__theme = {
+    get: function(){ try { return localStorage.getItem(KEY) || 'system'; } catch (e) { return 'system'; } },
+    set: function(p){
+      if (p !== 'light' && p !== 'dark') p = 'system';
+      try { localStorage.setItem(KEY, p); } catch (e) {}
+      apply(p);
+      return p;
+    },
+    resolved: function(){ return document.documentElement.getAttribute('data-theme'); }
+  };
+})();
+</script>
+
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Website Health Check</title>
