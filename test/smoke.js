@@ -566,6 +566,61 @@ const check = (name, ok, extra) => {
       String((css.match(/html\[data-theme="dark"\]/g) || []).length) + ' rules');
   }
 
+  /* ── Guide-only material must not reach the customer ──────────────
+     Checked at the source rather than in the rendered page, because the
+     point is that the markup is never generated, not that it is hidden. */
+  {
+    const fs3 = require('fs'), path3 = require('path');
+    const reportSrc = fs3.readFileSync(path3.join(__dirname, '..', 'public', 'report.html'), 'utf8');
+    const appSrc    = fs3.readFileSync(path3.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+    const saveSrc   = fs3.readFileSync(path3.join(__dirname, '..', 'netlify', 'functions', 'save.mjs'), 'utf8');
+
+    check('the customer page never builds the pre-call summary',
+      !/\bsummaryHtml\s*\(/.test(reportSrc));
+    check('the customer page never builds the competitor comparison',
+      !/\bcompetitorHtml\s*\(/.test(reportSrc));
+    check('the competitor audit is never sent to the server',
+      !/rivals/.test(saveSrc) && !/\brivals\b/.test(reportSrc));
+    check('the guide\u2019s questions are stripped from every saved record',
+      /delete a\.stack\.advertising\.ask/.test(saveSrc));
+    check('the assessment is rebuilt without its questions rather than trimmed',
+      /o\.ask is deliberately not carried through/.test(saveSrc));
+    check('guide-only sections are marked so they can also be hidden',
+      /class="ovsec nocust"/.test(appSrc));
+
+    /* the comparison is only ever started by a person */
+    const shellSrc = fs3.readFileSync(path3.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+    const rivalCalls = (shellSrc.match(/runRival\s*\(/g) || []).length;
+    check('the competitor check is called from exactly one place, a submit handler',
+      rivalCalls === 2, rivalCalls + ' references (definition + submit)');
+    check('nothing auto-discovers competitors',
+      !/search\?q=|google\.com\/search|bing\.com\/search|serp/i.test(shellSrc + appSrc));
+
+    /* the listing comparison must not pick a winner */
+    const dom3 = new (require('jsdom').JSDOM)('<!doctype html><body></body>', { runScripts:'outside-only' });
+    dom3.window.eval(appSrc);
+    const w3 = dom3.window;
+    const r3 = w3.localConsistency(
+      { profile:{ found:true, name:'A Ltd', address:'12 Main Street, Reno, NV', phone:'(702) 555-1234' } },
+      { found:true, confident:true, name:'A', address:'12 Main St, Reno, NV', phone:'702-555-1234' });
+    check('a company suffix does not count as a mismatch',
+      r3.fields[0].state === 'match');
+    check('a street-type abbreviation does not count as a mismatch',
+      r3.fields[1].state === 'match');
+    check('phone formatting does not count as a mismatch',
+      r3.fields[2].state === 'match');
+    const r4 = w3.localConsistency(
+      { profile:{ found:true, name:'A', address:'12 Main St', phone:'7025551234' } },
+      { found:true, confident:true, name:'A', address:'12 Main St', phone:'7025559999' });
+    check('a real mismatch is reported', r4.fields[2].state === 'differs');
+    check('but it never says which source is correct',
+      /cannot tell you which is correct/.test(r4.limits) &&
+      !/(your|the) listing is (wrong|out of date|incorrect)/i.test(JSON.stringify(r4)));
+    check('an unmatched listing is not treated as having no listing',
+      /not the same as them having no listing/.test(
+        w3.localConsistency({ profile:{ found:true } }, { found:false }).why));
+  }
+
   console.log(failures ? `\n${failures} FAILED\n` : '\nall checks passed\n');
   process.exit(failures ? 1 : 0);
 })();

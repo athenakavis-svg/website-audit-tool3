@@ -1511,6 +1511,8 @@ const SECTIONS = [
     note:'SPF and DMARC records. DKIM cannot be checked without the selector.' },
   { key:'headers',     label:'Security headers',          on:false,
     note:'MDN HTTP Observatory grade. Off by default: it is technical and easy to misread as a breach.' },
+  { key:'localseo',    label:'Site and Google listing',   on:true,
+    note:'Whether the name, address and phone match between the two' },
   { key:'oppassess',   label:'Digital opportunity areas', on:false,
     note:'The nine-area assessment. Off by default: it is written for you, not for them.' }
 ];
@@ -2830,6 +2832,299 @@ function injectSectionToggles(root, inc){
        <span class="secinc-n">${esc(def.label)}</span>`;
     el.insertBefore(wrap, el.firstChild);
   });
+}
+
+/* ══ Competitor comparison ═══════════════════════════════════════════
+ * Never automatic. The guide types a competitor's domain and presses the
+ * button, and nothing happens until they do.
+ *
+ * That is a deliberate constraint rather than a missing feature. Finding
+ * competitors automatically would mean reading search results, which the
+ * terms of the search engines forbid, so there is no discovery here at
+ * all: the guide knows who the competitors are, or asks the customer.
+ *
+ * It reuses the same audit endpoint, so there is no new cost, no new
+ * service, and the same checks are applied to both sites. Comparing a
+ * site against a competitor audited a different way would be worthless.
+ *
+ * What it compares is two websites. It says so plainly, because a
+ * competitor with a better website is not necessarily winning, and a
+ * guide who implies otherwise will be corrected by a customer who knows
+ * their own market.
+ */
+const CMP_ROWS = [
+  { key:'score',   label:'Overall score',
+    get:a => (a.score && a.score.total != null)
+      ? a.score.total + ' / 100' + (a.score.grade ? ' (' + a.score.grade + ')' : '') : null,
+    num:a => a.score ? a.score.total : null, higher:true },
+  { key:'seo',     label:'Search visibility',
+    get:a => catPct(a, 'Search visibility'), num:a => catNum(a, 'Search visibility'), higher:true },
+  { key:'ux',      label:'Visitor experience',
+    get:a => catPct(a, 'Visitor experience'), num:a => catNum(a, 'Visitor experience'), higher:true },
+  { key:'fresh',   label:'Site freshness',
+    get:a => catPct(a, 'Site freshness'), num:a => catNum(a, 'Site freshness'), higher:true },
+  { key:'blogsc',  label:'Blog activity',
+    get:a => catPct(a, 'Blog activity'), num:a => catNum(a, 'Blog activity'), higher:true },
+  { key:'https',   label:'Served securely',
+    get:a => a.ux ? (a.ux.https ? 'Yes' : 'No') : null, num:a => a.ux && a.ux.https ? 1 : 0, higher:true },
+  { key:'mobile',  label:'Set up for phones',
+    get:a => a.ux ? (a.ux.mobileReady ? 'Yes' : 'No') : null, num:a => a.ux && a.ux.mobileReady ? 1 : 0, higher:true },
+  { key:'conv',    label:'Conversion readiness',
+    get:a => a.conversion ? a.conversion.score + '%' : null,
+    num:a => a.conversion ? a.conversion.score : null, higher:true },
+  { key:'schema',  label:'Structured data',
+    get:a => a.seo ? (a.seo.schemaBlocks ? a.seo.schemaBlocks + ' block' + (a.seo.schemaBlocks === 1 ? '' : 's') : 'None') : null,
+    num:a => a.seo ? a.seo.schemaBlocks : null, higher:true },
+  { key:'words',   label:'Words on the page',
+    get:a => a.seo && a.seo.wordCount != null ? String(a.seo.wordCount) : null,
+    num:a => a.seo ? a.seo.wordCount : null, higher:true },
+  { key:'blog',    label:'Publishing anything',
+    get:a => !a.blog ? null
+      : (!a.blog.feedFound && !a.blog.blogUrlFound) ? 'No blog found'
+      : a.blog.monthsSinceLast != null ? `Last post ~${Math.round(a.blog.monthsSinceLast)} months ago`
+      : 'Blog found, no date',
+    num:a => (a.blog && (a.blog.feedFound || a.blog.blogUrlFound)) ? 1 : 0, higher:true },
+  { key:'plat',    label:'Built on',
+    get:a => (a.platform && (a.platform.primary || (a.platform.detected || [])[0])) || 'Not identified',
+    num:() => null },
+  { key:'tech',    label:'Tools detected',
+    get:a => { const n = techCount(a); return n != null ? String(n) : null; },
+    num:a => techCount(a) }
+];
+
+/* The audit reports each area as points out of its own maximum, and the
+   maximums differ (35, 30, 20, 15). Comparing raw points across sites
+   would still be valid, but a percentage is what a guide can read out
+   loud without doing arithmetic on a call. */
+function cmpArea(a, name){
+  const b = (a.score && a.score.breakdown) || [];
+  return b.find(x => x.area === name) || null;
+}
+function catPct(a, name){
+  const c = cmpArea(a, name);
+  if (!c || !c.max) return null;
+  return Math.round((c.score / c.max) * 100) + '%';
+}
+function catNum(a, name){
+  const c = cmpArea(a, name);
+  return (!c || !c.max) ? null : (c.score / c.max) * 100;
+}
+function techCount(a){
+  const b = a.stack && a.stack.byCategory;
+  if (!b) return null;
+  return Object.values(b).reduce((n, v) => n + (Array.isArray(v) ? v.length : 0), 0);
+}
+
+/* Builds the panel. `rivals` is whatever the guide has actually run. */
+function competitorHtml(mine, rivals, pending){
+  const list = (rivals || []).filter(r => r && r.audit);
+  const cols = [{ host: hostLabel(mine), audit: mine, you: true },
+                ...list.map(r => ({ host: r.host, audit: r.audit }))];
+
+  const form = `<form class="cmpadd" id="cmpAdd" autocomplete="off">
+      <label for="cmpUrl">Compare against a competitor</label>
+      <div class="cmpaddrow">
+        <input type="text" id="cmpUrl" name="cmpUrl" inputmode="url"
+               placeholder="competitor.com" aria-label="Competitor web address">
+        <button type="submit" id="cmpGo"${pending ? ' disabled' : ''}>${pending ? 'Checking…' : 'Check'}</button>
+      </div>
+      <p class="cmphint">Nothing runs until you press Check. There is no automatic
+      competitor lookup: finding them from search results is not something this
+      tool is allowed to do, so ask the customer who they watch.</p>
+      <p class="cmperr" id="cmpErr" role="alert"></p>
+    </form>`;
+
+  if (!list.length){
+    return `<section class="ovsec nocust" data-sec="competitor" id="sec-competitor">
+      <h2>Competitor comparison</h2>
+      ${form}
+    </section>`;
+  }
+
+  const rows = CMP_ROWS.map(r => {
+    const vals = cols.map(c => r.get(c.audit));
+    if (vals.every(v => v == null)) return '';
+    let bestIdx = -1;
+    if (r.num){
+      const nums = cols.map(c => r.num(c.audit));
+      const real = nums.filter(n => typeof n === 'number' && isFinite(n));
+      if (real.length > 1){
+        const best = r.higher ? Math.max(...real) : Math.min(...real);
+        /* a tie is not a win, so it is left unmarked */
+        if (real.filter(n => n === best).length === 1) bestIdx = nums.indexOf(best);
+      }
+    }
+    return `<tr><th>${esc(r.label)}</th>${cols.map((c, i) =>
+      `<td${i === bestIdx ? ' class="cmpbest"' : ''}>${esc(vals[i] == null ? '—' : vals[i])}</td>`
+    ).join('')}</tr>`;
+  }).join('');
+
+  return `<section class="ovsec nocust" data-sec="competitor" id="sec-competitor">
+    <h2>Competitor comparison</h2>
+    <div class="cmpwrap">
+      <table class="cmpt">
+        <thead><tr><th>Measure</th>${cols.map(c =>
+          `<th${c.you ? ' class="cmpyou"' : ''}>${esc(c.host)}${c.you ? '<span>this customer</span>' : ''}
+           ${c.you ? '' : `<button type="button" class="cmpdrop" data-cmp-drop="${esc(c.host)}"
+             title="Remove ${esc(c.host)}" aria-label="Remove ${esc(c.host)}">&times;</button>`}</th>`
+        ).join('')}</tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+    ${form}
+    <p class="honest">This compares two websites, not two businesses. A
+    competitor with a better-built site is not necessarily taking more work,
+    and the one with a worse site may well be busier. Treat it as something
+    to ask about rather than a conclusion.</p>
+  </section>`;
+}
+
+function hostLabel(a){
+  try { return new URL(a.finalUrl || a.url).hostname.replace(/^www\./, ''); }
+  catch { return 'This site'; }
+}
+
+/* ══ Local listing consistency ═══════════════════════════════════════
+ * Compares the name, address and phone number the site publishes about
+ * itself against the Google listing.
+ *
+ * The one rule this module holds to: where the two disagree, it does not
+ * decide which is right. It cannot know. The site markup might be stale,
+ * or the listing might be, or a business might legitimately trade under
+ * two names. Saying "your listing is wrong" to someone who corrected it
+ * last week is worse than saying nothing, so a mismatch is reported as a
+ * mismatch and turned into a question.
+ */
+function normPhone(v){
+  const d = String(v || '').replace(/\D/g, '');
+  return d.length >= 10 ? d.slice(-10) : (d || null);
+}
+function normName(v){
+  return String(v || '').toLowerCase()
+    .replace(/\b(llc|l\.l\.c|inc|incorporated|ltd|limited|co|corp|corporation|company|pllc|pc|lp|llp)\b/g, '')
+    .replace(/&/g, 'and')
+    .replace(/[^a-z0-9]/g, '');
+}
+/* Street types vary between a site and a listing far more often than the
+   address itself does, so they are dropped before comparing. */
+function normAddr(v){
+  return String(v || '').toLowerCase()
+    .replace(/\b(street|st|road|rd|avenue|ave|drive|dr|boulevard|blvd|lane|ln|court|ct|place|pl|suite|ste|unit|apt|floor|fl|north|n|south|s|east|e|west|w)\b/g, '')
+    .replace(/\b(united states|usa|us)\b/g, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function localConsistency(d, places){
+  const p = (d && d.profile) || {};
+  const pl = (places && places.found) ? places : null;
+  const siteHas = !!(p.found);
+
+  if (!pl){
+    return { checkable:false, fields:[],
+      why: 'No Google listing was matched, so there is nothing to compare the ' +
+           'site against. That is not the same as them having no listing: the ' +
+           'match is made by name and address, and it misses as often as not.',
+      ask: 'Do you manage a Google business listing for this?' };
+  }
+  if (!siteHas){
+    return { checkable:false, fields:[], listing: { name:pl.name, address:pl.address, phone:pl.phone },
+      why: 'The site publishes no structured business details, so there is ' +
+           'nothing on it to compare the listing against. The listing itself ' +
+           'looks like this.',
+      ask: 'Are the details on your Google listing still current?' };
+  }
+
+  const cmp = (label, site, listing, norm) => {
+    if (!site && !listing) return { label, state:'absent',
+      note:'Neither the site nor the listing publishes this.' };
+    if (!site)    return { label, state:'site-missing', listing,
+      note:'On the listing but not in the site’s markup.' };
+    if (!listing) return { label, state:'listing-missing', site,
+      note:'In the site’s markup but not on the listing.' };
+    const same = norm(site) && norm(site) === norm(listing);
+    return { label, state: same ? 'match' : 'differs', site, listing,
+      note: same ? 'The same on both.' : 'These do not match.' };
+  };
+
+  const fields = [
+    cmp('Business name', p.name, pl.name, normName),
+    cmp('Address', p.address, pl.address, normAddr),
+    cmp('Phone number', p.phone, pl.phone, normPhone)
+  ];
+
+  const differs = fields.filter(f => f.state === 'differs');
+  const gaps    = fields.filter(f => f.state === 'site-missing' || f.state === 'listing-missing');
+
+  return {
+    checkable: true,
+    confident: !!pl.confident,
+    fields,
+    differs: differs.length,
+    gaps: gaps.length,
+    verdict: differs.length ? 'differs' : gaps.length ? 'partial' : 'consistent',
+    why: pl.confident
+      ? 'The listing was matched by its website address, so this is the right business.'
+      : 'The listing was matched by name and location rather than by website, ' +
+        'so confirm it is the right one before reading anything into the comparison.',
+    ask: differs.length
+      ? 'Which of these is the one you want customers to see?'
+      : gaps.length
+        ? 'Worth getting the same details in both places, so search engines see one answer.'
+        : null,
+    limits: 'Where the two disagree this cannot tell you which is correct, only ' +
+            'that they differ. Street types and company suffixes are ignored ' +
+            'when comparing, so "St" against "Street" is not reported.'
+  };
+}
+
+function localSeoHtml(d, places){
+  const r = localConsistency(d, places);
+  if (!r) return '';
+
+  if (!r.checkable){
+    return `<section class="ovsec" data-sec="localseo" id="sec-localseo">
+      <h2>Site and Google listing</h2>
+      <p class="muted">${esc(r.why)}</p>
+      ${r.listing ? `<table class="kv">
+        ${r.listing.name ? `<tr><th>Name on the listing</th><td>${esc(r.listing.name)}</td></tr>` : ''}
+        ${r.listing.address ? `<tr><th>Address</th><td>${esc(r.listing.address)}</td></tr>` : ''}
+        ${r.listing.phone ? `<tr><th>Phone</th><td>${esc(r.listing.phone)}</td></tr>` : ''}
+      </table>` : ''}
+      ${r.ask ? `<p class="ask"><strong>Worth asking:</strong> ${esc(r.ask)}</p>` : ''}
+    </section>`;
+  }
+
+  const STATE = {
+    match:           { cls:'ok',   word:'Same' },
+    differs:         { cls:'bad',  word:'Different' },
+    'site-missing':  { cls:'warn', word:'Not on the site' },
+    'listing-missing':{cls:'warn', word:'Not on the listing' },
+    absent:          { cls:'',     word:'Neither' }
+  };
+  const head = r.verdict === 'consistent'
+    ? 'The site and the Google listing agree.'
+    : r.verdict === 'differs'
+      ? `${r.differs} detail${r.differs === 1 ? ' differs' : 's differ'} between the site and the Google listing.`
+      : 'Some details appear in one place but not the other.';
+
+  return `<section class="ovsec" data-sec="localseo" id="sec-localseo">
+    <h2>Site and Google listing</h2>
+    <p class="leadline">${esc(head)}</p>
+    <table class="napt">
+      <thead><tr><th>Detail</th><th>On the site</th><th>On Google</th><th>Status</th></tr></thead>
+      <tbody>${r.fields.map(f => {
+        const st = STATE[f.state] || STATE.absent;
+        return `<tr class="nap-${st.cls}">
+          <th>${esc(f.label)}</th>
+          <td>${esc(f.site || '—')}</td>
+          <td>${esc(f.listing || '—')}</td>
+          <td class="napv">${esc(st.word)}</td></tr>`;
+      }).join('')}</tbody>
+    </table>
+    <p class="small muted">${esc(r.why)}</p>
+    ${r.ask ? `<p class="ask"><strong>${r.differs ? 'Worth asking' : 'Worth raising'}:</strong> ${esc(r.ask)}</p>` : ''}
+    <p class="honest">${esc(r.limits)}</p>
+  </section>`;
 }
 
 /* ══ Business summary ════════════════════════════════════════════════

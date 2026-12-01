@@ -149,6 +149,9 @@ function fail(msg){
       // 8b. How ready the site is to convert, framed for the customer
       (inc.conversion === false ? '' : conversionHtml(d)) +
 
+      // 8c. Whether their own details agree across the web
+      (inc.localseo === false ? '' : localSeoHtml(d, rec.places)) +
+
       // 9. The proposal itself
       (inc.quote ? quoteHtml(rec.products || [], rec.quote, rec.author, true) : '') +
 

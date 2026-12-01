@@ -115,7 +115,9 @@ export default async (req) => {
       : null,
     oppAssess: assessForCustomer(oppAssess, include),
     psi: psi && !psi.error ? psi : null,
-    places: places && places.found ? places : null,
+    places: (places && places.found &&
+             !(include && include.marketing === false && include.localseo === false))
+      ? places : null,
     crawl: crawl && !crawl.error && crawl.pagesChecked ? crawl : null,
     prospect: prospect && typeof prospect === 'object' ? prospect : null,
     products: Array.isArray(products) ? products.filter(x => typeof x === 'string').slice(0, 30) : [],

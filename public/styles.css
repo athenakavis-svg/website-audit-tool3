@@ -1869,3 +1869,80 @@ html[data-theme-pref="dark"]   .themesel [data-theme-set="dark"]{
 
 /* Never printed: a PDF has no appearance to choose. */
 @media print{ .themesel{display:none !important} }
+
+/* ── Site against Google listing ─────────────────────────────────────
+   Three columns on a desktop. On a phone each row becomes its own small
+   block, because a four-column table at 375px is unreadable. */
+table.napt{width:100%;border-collapse:collapse;margin:14px 0 10px;font-size:.88rem}
+table.napt thead th{text-align:left;font-size:.75rem;text-transform:uppercase;
+  letter-spacing:.04em;color:var(--muted);padding:0 10px 7px 0;
+  border-bottom:1.5px solid var(--rule)}
+table.napt tbody th{text-align:left;font-weight:600;color:var(--muted);
+  padding:10px 10px 10px 0;vertical-align:top;white-space:nowrap}
+table.napt tbody td{padding:10px 10px 10px 0;vertical-align:top;color:var(--ink);
+  border-bottom:1px solid var(--rule-soft)}
+table.napt tbody th{border-bottom:1px solid var(--rule-soft)}
+.napv{white-space:nowrap;font-weight:700;font-size:.78rem}
+tr.nap-ok    .napv{color:var(--good)}
+tr.nap-bad   .napv{color:var(--crit)}
+tr.nap-warn  .napv{color:var(--warn)}
+tr.nap-bad td,tr.nap-bad th{background:var(--crit-tint);
+  -webkit-print-color-adjust:exact;print-color-adjust:exact}
+
+@media (max-width:620px){
+  table.napt thead{position:absolute;width:1px;height:1px;overflow:hidden;
+    clip-path:inset(50%)}
+  table.napt,table.napt tbody,table.napt tr,table.napt th,table.napt td{display:block}
+  table.napt tr{border:1.5px solid var(--rule);border-radius:10px;
+    padding:11px 13px;margin-bottom:9px}
+  table.napt tbody th{padding:0 0 6px;white-space:normal;border:0;
+    font-size:.78rem;text-transform:uppercase;letter-spacing:.03em}
+  table.napt tbody td{padding:2px 0;border:0}
+  table.napt tbody td:nth-of-type(1)::before{content:"Site: ";color:var(--muted)}
+  table.napt tbody td:nth-of-type(2)::before{content:"Google: ";color:var(--muted)}
+  table.napt td.napv{margin-top:7px}
+  table.napt td.napv::before{content:none}
+  tr.nap-bad td,tr.nap-bad th{background:transparent}
+  tr.nap-bad{border-color:var(--crit);background:var(--crit-tint)}
+}
+
+/* ── Competitor comparison ───────────────────────────────────────────
+   Guide-only, so it never appears on the customer page or in a PDF. */
+.cmpwrap{overflow-x:auto;margin:14px 0 4px;-webkit-overflow-scrolling:touch}
+table.cmpt{width:100%;min-width:420px;border-collapse:collapse;font-size:.87rem}
+table.cmpt thead th{text-align:left;font-size:.78rem;font-weight:700;color:var(--ink);
+  padding:0 12px 9px 0;border-bottom:1.5px solid var(--rule);vertical-align:bottom;
+  white-space:nowrap;position:relative}
+table.cmpt thead th.cmpyou{color:var(--mint-ink)}
+table.cmpt thead th span{display:block;font-size:.68rem;font-weight:600;
+  text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+table.cmpt tbody th{text-align:left;font-weight:600;color:var(--muted);
+  padding:9px 12px 9px 0;white-space:nowrap;border-bottom:1px solid var(--rule-soft)}
+table.cmpt tbody td{padding:9px 12px 9px 0;color:var(--ink);
+  border-bottom:1px solid var(--rule-soft);font-variant-numeric:tabular-nums}
+table.cmpt tbody td.cmpbest{font-weight:700;color:var(--good)}
+table.cmpt tbody td.cmpbest::after{content:" \25B2";font-size:.66rem;vertical-align:.1em}
+.cmpdrop{position:absolute;top:-2px;right:0;background:0;border:0;cursor:pointer;
+  color:var(--muted);font-size:1.1rem;line-height:1;padding:0 2px}
+.cmpdrop:hover{color:var(--crit)}
+
+.cmpadd{margin-top:14px}
+.cmpadd label{display:block;font-size:.8rem;font-weight:700;margin-bottom:6px}
+.cmpaddrow{display:flex;gap:8px;flex-wrap:wrap}
+.cmpadd input{flex:1 1 190px;padding:10px 12px;font:inherit;font-size:.9rem;
+  border:1.5px solid var(--rule);border-radius:8px;background:var(--card);color:var(--ink)}
+.cmpadd input:focus{outline:none;border-color:var(--mint-deep)}
+.cmpadd button{font:inherit;font-size:.88rem;font-weight:700;padding:10px 20px;
+  cursor:pointer;border:0;border-radius:8px;background:var(--invert-bg);color:var(--mint)}
+.cmpadd button:disabled{opacity:.6;cursor:default}
+.cmphint{font-size:.79rem;color:var(--muted);margin-top:8px;line-height:1.5;max-width:62ch}
+.cmperr{font-size:.83rem;color:var(--crit);margin-top:7px;min-height:1em}
+
+@media print{ [data-sec="competitor"]{display:none !important} }
+
+/* Guide-only sections. The real protection is that the customer page never
+   calls these builders and the server never saves their data, which is
+   checked by the test suite. This rule is only a second line of defence in
+   case one is ever rendered there by mistake: CSS alone would not be an
+   exclusion, since the markup would still be in the page source. */
+.crpage .nocust{display:none !important}
