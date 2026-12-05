@@ -555,6 +555,20 @@ const check = (name, ok, extra) => {
 
     /* the two things that would be wrong to theme */
     const css = fs2.readFileSync(path2.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
+
+    /* The labels were hidden below 760px, which left three small glyphs in a
+       crowded bar. On a phone that is not a control anyone finds, and this
+       is what "I still don't see a dark mode option" turned out to be. */
+    check('the option is labelled in words at every screen width',
+      !/\.themesel[^{}]*\.ts-t\s*\{[^}]*(clip-path|display:\s*none|visibility:\s*hidden)/.test(css),
+      'ts-t is not visually hidden anywhere');
+    check('each option says what it is',
+      ['Auto','Light','Dark'].every(w =>
+        new RegExp('class="ts-t">' + w + '<').test(shell)));
+    check('the icons are inline SVG rather than font glyphs',
+      /<span class="ts-i"><svg/.test(shell) && !/&#978[08];|&#9671;/.test(shell),
+      'glyph fonts render inconsistently and sometimes not at all');
+
     check('printed output is forced back to light whatever the screen theme',
       /@media print\{[\s\S]{0,400}?html\[data-theme="dark"\][\s\S]{0,600}?--paper:#ffffff/.test(css));
     check('the control itself is never printed',

@@ -2320,11 +2320,11 @@ function buildCustomerNav(reportEl){
         data-target="${esc(i.sec)}">${esc(i.label)}</a>`).join('')}</div>
     <div class="themesel crnav-theme noprint" role="group" aria-label="Appearance">
       <button type="button" data-theme-set="system" title="Follow your device setting">
-        <span class="ts-i" aria-hidden="true">&#9671;</span><span class="ts-t">Auto</span></button>
+        <span class="ts-i"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 1.8A6.2 6.2 0 0 1 8 14.2Z" fill="currentColor"/></svg></span><span class="ts-t">Auto</span></button>
       <button type="button" data-theme-set="light" title="Always light">
-        <span class="ts-i" aria-hidden="true">&#9788;</span><span class="ts-t">Light</span></button>
+        <span class="ts-i"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="3.4" fill="currentColor"/><g stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 .9v1.8M8 13.3v1.8M.9 8h1.8M13.3 8h1.8M3 3l1.3 1.3M11.7 11.7L13 13M13 3l-1.3 1.3M4.3 11.7L3 13"/></g></svg></span><span class="ts-t">Light</span></button>
       <button type="button" data-theme-set="dark" title="Always dark">
-        <span class="ts-i" aria-hidden="true">&#9790;</span><span class="ts-t">Dark</span></button>
+        <span class="ts-i"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><path d="M13.3 10.1A5.6 5.6 0 0 1 6 2.7a5.9 5.9 0 1 0 7.3 7.4Z" fill="currentColor"/></svg></span><span class="ts-t">Dark</span></button>
     </div>`;
   reportEl.parentNode.insertBefore(nav, reportEl);
 

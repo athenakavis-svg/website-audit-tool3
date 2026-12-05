@@ -1878,7 +1878,7 @@ table.kv tr:last-child th,table.kv tr:last-child td{border-bottom:0}
   border:0;border-radius:999px;background:transparent;color:var(--muted)}
 .themesel button:hover{color:var(--ink)}
 .themesel button:focus-visible{outline:2px solid var(--mint-deep);outline-offset:1px}
-.themesel .ts-i{font-size:.9rem;line-height:1}
+.themesel .ts-i{font-size:.9rem;line-height:1;flex:none}
 
 html[data-theme-pref="system"] .themesel [data-theme-set="system"],
 html[data-theme-pref="light"]  .themesel [data-theme-set="light"],
@@ -1892,12 +1892,15 @@ html[data-theme-pref="dark"]   .themesel [data-theme-set="dark"]{
 /* The customer page's control sits at the end of the pinned nav */
 .crnav-theme{margin-left:auto}
 
-/* Narrow screens: icons only. The title attribute still names each one,
-   and the aria-label on the group says what the control is. */
+/* The labels used to be hidden below 760px, leaving three small glyphs in
+   a crowded bar with no words on them. On a phone that is not a control
+   anybody finds, so the words now stay at every width and the bar is
+   allowed to wrap instead. */
+.themesel .ts-i{display:inline-flex;align-items:center}
 @media (max-width:760px){
-  .themesel .ts-t{position:absolute;width:1px;height:1px;overflow:hidden;
-    clip-path:inset(50%);white-space:nowrap}
-  .themesel button{padding:7px 9px}
+  .themesel button{padding:7px 10px;font-size:.76rem}
+  /* let the actions drop to their own line rather than squeezing */
+  .ab-acts{flex-wrap:wrap;row-gap:8px}
 }
 
 /* Never printed: a PDF has no appearance to choose. */
