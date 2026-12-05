@@ -2598,13 +2598,26 @@ function startHereHtml(d, psi, places, suggested, picked){
 function techProfileHtml(d){
   const inf = d.infra || {}, tls = d.tls || {}, st = d.stack || {}, dom = d.domain || {},
         br = d.brand || {}, pl = d.platform || {};
-  const rows = [];
-  const add = (k, v, note) => rows.push({ k, v: v || null, note: note || '' });
 
-  add('Website platform', (pl.detected && pl.detected.join(', ')) || pl.primary);
-  add('Hosting', inf.hostingProvider || inf.networkOwner);
+  /* The audit reports detected technology as stack.categories, an object
+     keyed by category name. This used to read st.analytics, st.security,
+     st.chat and so on, none of which the audit has ever returned, so every
+     one of those rows said "Not detected" however much had been found and
+     the detected technologies were never shown at all. */
+  const cats = (st.categories && typeof st.categories === 'object') ? st.categories : {};
+  const catList = k => Array.isArray(cats[k]) ? cats[k] : [];
+  const techTotal = Object.values(cats).reduce((n, v) => n + (Array.isArray(v) ? v.length : 0), 0);
+
+  const rows = [];
+  const add = (k, v) => rows.push({ k, v: v || null });
+
+  add('Website platform',
+    catList('Platform').join(', ') ||
+    (pl.detected && pl.detected.join(', ')) || pl.primary);
+  add('Page builder', catList('Page builder').join(', '));
+  add('Hosting', inf.hostingProvider || inf.networkOwner || inf.host);
   add('Domain registrar', dom.registrar || inf.registrar);
-  add('DNS', inf.dnsProvider || (inf.nameservers || []).slice(0,1).join(''));
+  add('DNS', inf.dnsProvider || (inf.nameservers || []).slice(0, 1).join(''));
   add('Email', inf.emailProvider || (inf.hasEmail ? 'Mail server present, provider unknown' : null));
   add('SSL certificate', tls.checked
     ? (tls.valid
@@ -2613,12 +2626,6 @@ function techProfileHtml(d){
         : `Problem: ${tls.problem || 'not valid'}`)
     : null);
   add('CDN or proxy', inf.cdn);
-  add('Security tools', (st.security || []).join(', '));
-  add('Analytics', (st.analytics || []).join(', '));
-  add('Marketing tools', (st.marketing || []).join(', '));
-  add('Online store', st.hasStore ? (st.ecommerce || []).join(', ') || 'Detected' : null);
-  add('Booking', st.booking ? ((st.bookingTools || []).join(', ') || 'Detected') : null);
-  add('Chat', (st.chat || []).join(', '));
   add('Domain registered', dom.created ? `${fmtDate(dom.created)}${
     dom.ageYears != null ? ` (${dom.ageYears} years old)` : ''}` : null);
   add('Domain expires', dom.expires ? `${fmtDate(dom.expires)}${
@@ -2626,15 +2633,43 @@ function techProfileHtml(d){
   if (br.checked) add('Matching extensions',
     `${br.owned.length} owned, ${br.taken.length} taken by someone else, ${br.available.length} available`);
 
+  /* Every detected technology, grouped as the audit grouped it. Ordered so
+     the categories a guide sells against come first. */
+  const ORDER = ['Payments & store','Booking','Analytics','Advertising','Tag management',
+    'Email marketing','CRM','Chat & support','Reviews','Security','Accessibility',
+    'Maps & local','Framework'];
+  const seen = new Set(['Platform','Page builder']);
+  const groups = [];
+  ORDER.forEach(k => { if (catList(k).length){ groups.push([k, catList(k)]); seen.add(k); } });
+  Object.keys(cats).forEach(k => {
+    if (!seen.has(k) && catList(k).length) groups.push([k, catList(k)]);
+  });
+
   return `<section class="ovsec" data-sec="tech">
     <h3>What they already have</h3>
-    <p class="ovnote">Detected automatically. Blank means not detected, which is not the
-       same as not present, so ask before you assume.</p>
+    <p class="ovnote">Detected automatically from the page and the domain\u2019s public
+       records. Blank means not detected, which is not the same as not present,
+       so ask before you assume.</p>
     <div class="techgrid">${rows.map(r => `
       <div class="techrow${r.v ? '' : ' none'}">
         <span class="tk">${esc(r.k)}</span>
         <span class="tv">${r.v ? esc(String(r.v)) : 'Not detected'}</span>
       </div>`).join('')}</div>
+
+    ${groups.length ? `<div class="techstack">
+      <h4>Tools on the site
+        <span class="tscount">${techTotal} detected</span></h4>
+      <div class="tsgroups">${groups.map(([cat, items]) => `
+        <div class="tsgroup">
+          <span class="tsc">${esc(cat)}</span>
+          <ul>${items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
+        </div>`).join('')}</div>
+    </div>` : `<div class="techstack">
+      <h4>Tools on the site</h4>
+      <p class="ovnote">No third-party tools were identified on the page. On a simple
+         brochure site that is normal, and it is also what a site with nothing
+         measuring it looks like.</p>
+    </div>`}
   </section>`;
 }
 
@@ -2910,8 +2945,8 @@ function catNum(a, name){
   return (!c || !c.max) ? null : (c.score / c.max) * 100;
 }
 function techCount(a){
-  const b = a.stack && a.stack.byCategory;
-  if (!b) return null;
+  const b = a.stack && a.stack.categories;
+  if (!b || typeof b !== 'object') return null;
   return Object.values(b).reduce((n, v) => n + (Array.isArray(v) ? v.length : 0), 0);
 }
 

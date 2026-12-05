@@ -561,9 +561,96 @@ const check = (name, ok, extra) => {
       /@media print\{\s*\.themesel\{display:none !important\}\s*\}/.test(css));
     check('inverted components do not reuse the text colour as a background',
       !/background(-color)?:\s*var\(--ink\)/.test(css));
-    check('the dark theme is defined entirely in tokens',
-      (css.match(/html\[data-theme="dark"\]/g) || []).length <= 4,
-      String((css.match(/html\[data-theme="dark"\]/g) || []).length) + ' rules');
+    /* The real requirement is not a rule count, it is that the dark theme
+       redefines tokens rather than restyling components, and that it covers
+       every token. A token left out of the dark block keeps its light value,
+       which is how the whole application shell stayed light the first time
+       this shipped: --app-surface and friends live in a separate :root block
+       further down the file and were simply missed. */
+    const blocks = [...css.matchAll(/(:root|html\[data-theme="dark"\])\s*\{([^{}]*)\}/g)];
+    const propsOf = body => new Set((body.match(/--[a-z0-9-]+(?=\s*:)/g) || []));
+    const lightTokens = new Set();
+    const darkTokens  = new Set();
+    blocks.forEach(b => {
+      const target = b[1] === ':root' ? lightTokens : darkTokens;
+      propsOf(b[2]).forEach(t => target.add(t));
+    });
+    /* these carry no colour, so they have nothing to re-state in dark */
+    const COLOURLESS = new Set(['--font','--r','--app-max','--shadow','--shadow-soft']);
+    const uncovered = [...lightTokens].filter(t => !COLOURLESS.has(t) && !darkTokens.has(t));
+    check('every colour token has a dark value', uncovered.length === 0,
+      uncovered.join(', ') || 'all covered');
+
+    /* color-scheme is allowed and wanted: it is what makes native
+       scrollbars, form controls and the caret render dark. Anything else
+       would mean the theme had started restyling components, which is the
+       pattern this check exists to prevent. */
+    const darkBodies = [...css.matchAll(/html\[data-theme="dark"\]\s*\{([^{}]*)\}/g)].map(m => m[1]);
+    const strayProps = darkBodies.flatMap(b => {
+      const rest = b.replace(/\/\*[\s\S]*?\*\//g, '')
+                    .replace(/--[a-z0-9-]+\s*:[^;]*;?/g, '')
+                    .replace(/color-scheme\s*:[^;]*;?/g, '');
+      return (rest.match(/[a-z-]+(?=\s*:)/g) || []);
+    });
+    check('the dark theme only redefines tokens, it does not restyle components',
+      strayProps.length === 0,
+      strayProps.join(', ') || darkBodies.length + ' token blocks, tokens only');
+
+    /* every token actually referenced must exist somewhere */
+    /* var(--x, fallback) is fine; var(--x) with nothing to fall back on is
+       not, and silently renders as no value at all. Two of these are set at
+       runtime by syncMastHeight and both carry fallbacks. */
+    const bare = new Set((css.match(/var\(\s*--[a-z0-9-]+\s*\)/g) || [])
+      .map(x => x.replace(/var\(\s*/, '').replace(/\s*\)/, '')));
+    const undefinedTokens = [...bare].filter(t => !lightTokens.has(t));
+    check('no rule reads a token that is neither defined nor given a fallback',
+      undefinedTokens.length === 0, undefinedTokens.join(', ') || 'none');
+
+    /* the specific trap that shipped a half-dark page: a hardcoded white
+       behind the pinned menus, which no token could reach */
+    check('no opaque white is hardcoded as a background outside print',
+      !/background(-color)?:\s*(rgba\(\s*255\s*,\s*255\s*,\s*255|#fff(f{3})?\b)/.test(
+        css.replace(/@media\s+print\s*\{(?:[^{}]|\{[^{}]*\})*\}/g, '')
+           .replace(/(:root|html\[data-theme="dark"\])\s*\{[^{}]*\}/g, '')),
+      'found: ' + (css.replace(/@media\s+print\s*\{(?:[^{}]|\{[^{}]*\})*\}/g, '')
+           .replace(/(:root|html\[data-theme="dark"\])\s*\{[^{}]*\}/g, '')
+           .match(/background(-color)?:\s*(rgba\(\s*255\s*,\s*255\s*,\s*255[^;)]*\)|#fff(f{3})?\b)/g) || []).join(' '));
+  }
+
+  /* The detected-technology list read keys the audit has never returned
+     (st.analytics, st.security, st.chat), so every one of those rows said
+     "Not detected" however much was found, and the detected tools were not
+     shown at all. Both now read stack.categories, which is what the audit
+     emits. */
+  {
+    const { JSDOM } = require('jsdom');
+    const dom5 = new JSDOM('<!doctype html><body></body>', { runScripts:'outside-only' });
+    dom5.window.eval(require('fs').readFileSync(
+      require('path').join(__dirname, '..', 'public', 'app.js'), 'utf8'));
+    const w5 = dom5.window;
+    const stacked = {
+      stack:{ count:5, categories:{
+        'Platform':['WordPress'], 'Analytics':['Google Analytics 4'],
+        'Advertising':['Meta Pixel','TikTok Pixel'], 'Booking':['Calendly'] } },
+      infra:{}, tls:{}, domain:{}, platform:{}, brand:{ checked:false }
+    };
+    const html5 = w5.techProfileHtml(stacked);
+    check('the overview lists the technologies the audit detected',
+      /Google Analytics 4/.test(html5) && /Meta Pixel/.test(html5) &&
+      /TikTok Pixel/.test(html5) && /Calendly/.test(html5));
+    check('and groups them by category',
+      /Advertising/.test(html5) && /Booking/.test(html5));
+    check('and counts them', /5 detected|4 detected/.test(html5));
+    check('the platform comes from the detected stack',
+      /WordPress/.test(html5));
+    check('a site with no tools says so rather than showing an empty list',
+      /No third-party tools were identified/.test(
+        w5.techProfileHtml({ stack:{}, infra:{}, tls:{}, domain:{}, platform:{}, brand:{} })));
+    check('the competitor comparison counts the same technologies',
+      w5.techCount(stacked) === 5, String(w5.techCount(stacked)));
+    check('nothing still reads the key the audit never emitted',
+      !/byCategory/.test(require('fs').readFileSync(
+        require('path').join(__dirname, '..', 'public', 'app.js'), 'utf8')));
   }
 
   /* ── Guide-only material must not reach the customer ──────────────

@@ -31,6 +31,10 @@
   --invert-bg:#111111;
   --invert-fg:#ffffff;
   --invert-muted:#aeb6ba;
+  --on-accent:#ffffff;
+  --on-muted:#ffffff;
+  --sticky-bg:rgba(255,255,255,.97);
+  --mint-soft:rgba(166,255,248,.22);
 
   /* status tints, previously hardcoded in several components */
   --good-tint:#eefaf4;  --good-edge:#bfe6d4;
@@ -49,8 +53,8 @@ html[data-theme="dark"]{
   --muted:#97a1a6;
   --paper:#14181a;
   --card:#1c2124;
-  --rule:#333c40;
-  --rule-soft:#272e31;
+  --rule:#434d52;
+  --rule-soft:#2b3337;
   --mint:#A6FFF8;
   --mint-deep:#5fe9df;
   --mint-ink:#A6FFF8;
@@ -64,6 +68,12 @@ html[data-theme="dark"]{
   --invert-bg:#2a3134;
   --invert-fg:#f2f6f7;
   --invert-muted:#aab3b7;
+  /* the accent and muted fills are bright in dark mode, so what sits on
+     them has to be dark rather than white */
+  --on-accent:#08201E;
+  --on-muted:#14181A;
+  --sticky-bg:rgba(28,33,36,.97);
+  --mint-soft:rgba(79,214,203,.14);
 
   /* the light tints would glow on a dark page, so they become washes */
   --good-tint:#16302a;  --good-edge:#2e5c4c;
@@ -86,9 +96,15 @@ html[data-theme="dark"] body{background:var(--paper);color:var(--ink)}
     --mint-deep:#0b7f78; --mint-ink:#065a55;
     --crit:#b8342a; --warn:#8f5e07; --good:#14714a; --info:#6e767b;
     --invert-bg:#111111; --invert-fg:#ffffff; --invert-muted:#aeb6ba;
+    --on-accent:#ffffff; --on-muted:#ffffff;
+    --sticky-bg:#ffffff; --mint-soft:rgba(166,255,248,.22);
     --good-tint:#eefaf4; --good-edge:#bfe6d4;
     --warn-tint:#fdf6e7; --warn-edge:#ecd9a8;
     --crit-tint:#fdeeec; --crit-edge:#f0c8c3;
+    --surface:#ffffff; --surface-2:#fafbfb; --hair:#e4e8ea; --ink-3:#5b6368;
+    --app-bg:#ffffff; --app-surface:#ffffff; --app-ink:#182321; --app-ink2:#667470;
+    --app-accent:#007F78; --app-dark:#152E2B; --app-line:#E2E8E6;
+    --app-ok:#16805D; --app-warn:#8f5e07; --app-bad:#C43D3D;
     color-scheme:light;
   }
 }
@@ -129,7 +145,7 @@ input[type=text]{flex:1;border:0;background:transparent;padding:15px 15px 15px 2
 input[type=text]:focus{outline:none}
 button.go{font:inherit;font-weight:700;font-size:1rem;background:var(--invert-bg);color:var(--mint);border:0;border-radius:8px;padding:15px 28px;cursor:pointer;letter-spacing:-.01em}
 button.go:hover{background:var(--mint);color:var(--ink)}
-button.go:disabled{background:var(--muted);color:#fff;cursor:progress}
+button.go:disabled{background:var(--muted);color:var(--on-muted);cursor:progress}
 button.go:focus-visible,a:focus-visible,input:focus-visible,.actions button:focus-visible{outline:3px solid var(--mint-deep);outline-offset:2px}
 
 .status{margin-top:28px;font-size:.95rem;color:var(--ink-soft);display:none}
@@ -658,9 +674,9 @@ details.disclaimer > summary:focus-visible{outline:2px solid var(--mint-deep);ou
 
 /* ── Healthcare email panel ── */
 .comp{margin-top:30px;border:2px solid var(--mint-deep);border-radius:12px;overflow:hidden;background:var(--card)}
-.comp > header{background:var(--mint-deep);color:#fff;padding:15px 20px}
+.comp > header{background:var(--mint-deep);color:var(--on-accent);padding:15px 20px}
 .comp > header h3{font-size:1.04rem;font-weight:800;letter-spacing:-.02em}
-.comp > header p{font-size:.85rem;color:rgba(255,255,255,.88);margin-top:3px}
+.comp > header p{font-size:.85rem;color:var(--on-accent);opacity:.88;margin-top:3px}
 .cbody{padding:15px 20px 17px}
 .cmain{font-size:.94rem;color:var(--ink-soft);line-height:1.6;max-width:68ch}
 .compnote{margin-top:12px;font-size:.84rem;color:var(--ink-soft);line-height:1.55;
@@ -743,6 +759,15 @@ details.disclaimer > summary:focus-visible{outline:2px solid var(--mint-deep);ou
   --ink-3:#5b6368;
   --r:14px;
   --shadow-soft:0 1px 2px rgba(17,17,17,.04), 0 6px 18px rgba(17,17,17,.045);
+}
+html[data-theme="dark"]{
+  --surface:#1c2124;
+  --surface-2:#232a2d;
+  --hair:#434d52;
+  --ink-3:#a9b2b7;
+  /* a dark page cannot cast a light shadow, so depth comes from a hairline
+     plus a deeper shadow instead */
+  --shadow-soft:0 1px 2px rgba(0,0,0,.5), 0 6px 18px rgba(0,0,0,.4);
 }
 
 body{background:var(--paper);letter-spacing:-.003em}
@@ -1011,7 +1036,7 @@ details.fold{border-bottom:1px solid var(--hair)}
 .excluded{position:relative;opacity:.42}
 .excluded::before{content:"Not in the customer’s copy";position:absolute;right:0;top:-9px;z-index:2;
   font-size:.68rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;
-  background:var(--muted);color:#fff;border-radius:999px;padding:3px 10px;pointer-events:none}
+  background:var(--muted);color:var(--on-muted);border-radius:999px;padding:3px 10px;pointer-events:none}
 @media print{ .excluded{display:none !important} }
 
 /* a word beats a bare x next to a multiplication sign */
@@ -1277,7 +1302,7 @@ details.fold{border-bottom:1px solid var(--hair)}
 }
 
 /* ── Customer page header menu ── */
-.topnav{position:sticky;top:var(--mast-h,56px);z-index:40;background:rgba(255,255,255,.97);
+.topnav{position:sticky;top:var(--mast-h,56px);z-index:40;background:var(--sticky-bg);
   backdrop-filter:saturate(180%) blur(8px);border-bottom:1px solid var(--hair)}
 .tn-in{max-width:var(--wrap,1040px);margin:0 auto;padding:0 clamp(16px,4vw,28px);
   display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-height:54px}
@@ -1353,6 +1378,14 @@ details.fold{border-bottom:1px solid var(--hair)}
   --app-ok:#16805D; --app-warn:#B7791F; --app-bad:#C43D3D;
   --app-max:1440px;
 }
+/* The application shell in dark. --app-dark is the one that does not
+   invert: it is already the dark panel colour, so in dark mode it lifts
+   slightly above the page rather than dropping below it. */
+html[data-theme="dark"]{
+  --app-bg:#14181A; --app-surface:#1C2124; --app-ink:#E9EFF0; --app-ink2:#9AA6A3;
+  --app-accent:#4FD6CB; --app-dark:#273B38; --app-line:#4D585D;
+  --app-ok:#5BD39B; --app-warn:#E3B15F; --app-bad:#FF8D82;
+}
 body.has-scan{background:var(--app-bg)}
 
 .appbar{position:sticky;top:0;z-index:60;background:var(--app-surface);
@@ -1388,9 +1421,9 @@ body.has-scan{background:var(--app-bg)}
 .ab-new:hover,.ab-quote:hover{border-color:var(--app-accent);color:var(--app-accent)}
 .ab-quote{display:flex;align-items:center;gap:8px}
 .ab-quote.has{background:var(--app-dark);border-color:var(--app-dark);color:#fff}
-.ab-quote.has:hover{background:var(--app-accent);border-color:var(--app-accent);color:#fff}
+.ab-quote.has:hover{background:var(--app-accent);border-color:var(--app-accent);color:var(--on-accent)}
 .ab-count{display:inline-grid;place-items:center;min-width:21px;height:21px;padding:0 6px;
-  border-radius:99px;background:var(--app-accent);color:#fff;font-size:.74rem;font-weight:800}
+  border-radius:99px;background:var(--app-accent);color:var(--on-accent);font-size:.74rem;font-weight:800}
 .ab-quote.has .ab-count{background:var(--card);color:var(--app-dark)}
 .ab-qlabel{font-weight:700}
 .ab-me{width:36px;height:36px;padding:0;border-radius:50%;font-size:.76rem;font-weight:800;
@@ -1417,7 +1450,7 @@ body.has-scan .appbar{box-shadow:0 1px 0 rgba(24,35,33,.04)}
 .wsn-n:empty{display:none}
 .wsn-n{font-size:.7rem;font-weight:800;background:var(--app-bg);color:var(--app-ink2);
   border-radius:99px;padding:2px 7px}
-.wsnav button.sel .wsn-n{background:var(--app-accent);color:#fff}
+.wsnav button.sel .wsn-n{background:var(--app-accent);color:var(--on-accent)}
 
 .appmain{max-width:var(--app-max);margin:0 auto;padding:0 clamp(16px,2.5vw,28px) 70px}
 .ws[hidden]{display:none}
@@ -1541,7 +1574,7 @@ body.crpage{background:var(--app-bg);color:var(--app-ink)}
 body.crpage #report{max-width:1120px;margin:0 auto;padding:0 clamp(18px,4vw,36px) 80px}
 
 /* sticky anchor bar */
-.crnav{position:sticky;top:0;z-index:40;background:rgba(255,255,255,.97);
+.crnav{position:sticky;top:0;z-index:40;background:var(--sticky-bg);
   backdrop-filter:saturate(180%) blur(8px);border-bottom:1px solid var(--app-line)}
 .crnav-in{max-width:1120px;margin:0 auto;padding:0 clamp(18px,4vw,36px);
   display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
@@ -1581,7 +1614,7 @@ body.crpage #report{max-width:1120px;margin:0 auto;padding:0 clamp(18px,4vw,36px
 .rep-c a{font-size:.89rem;color:var(--app-ink2);text-decoration:none;word-break:break-word}
 .rep-c a:hover{color:var(--app-accent)}
 .repcard .cta-book{display:block;text-align:center;margin-top:18px;background:var(--app-dark)}
-.repcard .cta-book:hover{background:var(--app-accent);color:#fff !important}
+.repcard .cta-book:hover{background:var(--app-accent);color:var(--on-accent) !important}
 .rep-pdf{width:100%;margin-top:9px;font:inherit;font-size:.86rem;font-weight:600;cursor:pointer;
   background:0;border:1px solid var(--app-line);border-radius:999px;padding:10px;color:var(--app-ink2)}
 .rep-pdf:hover{border-color:var(--app-accent);color:var(--app-accent)}
@@ -1662,7 +1695,7 @@ body.crpage #report{max-width:1120px;margin:0 auto;padding:0 clamp(18px,4vw,36px
 .crnext > p{font-size:1.02rem;color:var(--app-ink2);line-height:1.65;margin-top:12px;max-width:62ch}
 .crnext-a{display:flex;align-items:center;gap:22px;flex-wrap:wrap;margin-top:24px}
 .crnext .cta-book{background:var(--app-dark);font-size:.95rem;padding:14px 30px}
-.crnext .cta-book:hover{background:var(--app-accent);color:#fff !important}
+.crnext .cta-book:hover{background:var(--app-accent);color:var(--on-accent) !important}
 .crnext-c{display:flex;flex-direction:column;gap:3px}
 .crnext-n{font-size:.92rem;font-weight:700;color:var(--app-ink)}
 .crnext-c a{font-size:.88rem;color:var(--app-ink2);text-decoration:none}
@@ -1721,7 +1754,7 @@ body.crpage .crnav a{flex:0 0 auto}
 @media print{ .secinc{display:none !important} }
 /* the share control in the toolbar */
 .ab-link{display:flex;align-items:center;gap:7px;min-width:0}
-.ab-link .tn-save{font-size:.84rem;padding:9px 16px;background:var(--app-accent);color:#fff;
+.ab-link .tn-save{font-size:.84rem;padding:9px 16px;background:var(--app-accent);color:var(--on-accent);
   box-shadow:none}
 .ab-link .tn-save:hover{background:var(--app-dark);box-shadow:none}
 .ab-link .tn-lnk{max-width:190px;font-size:.74rem}
@@ -1946,3 +1979,24 @@ table.cmpt tbody td.cmpbest::after{content:" \25B2";font-size:.66rem;vertical-al
    case one is ever rendered there by mistake: CSS alone would not be an
    exclusion, since the markup would still be in the page source. */
 .crpage .nocust{display:none !important}
+
+/* ── Detected tools ──────────────────────────────────────────────────
+   Grouped as the audit grouped them, with the categories a guide sells
+   against first. */
+.techstack{margin-top:18px;padding-top:16px;border-top:1px solid var(--rule)}
+.techstack h4{font-size:.86rem;font-weight:800;letter-spacing:-.01em;
+  display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:12px}
+.tscount{font-size:.7rem;font-weight:700;color:var(--mint-ink);
+  background:var(--mint);border-radius:99px;padding:3px 9px;
+  -webkit-print-color-adjust:exact;print-color-adjust:exact}
+.tsgroups{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.tsgroup .tsc{display:block;font-size:.69rem;font-weight:800;text-transform:uppercase;
+  letter-spacing:.05em;color:var(--muted);margin-bottom:6px}
+.tsgroup ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:5px}
+.tsgroup li{font-size:.8rem;background:var(--surface-2);border:1px solid var(--rule);
+  border-radius:6px;padding:4px 9px;color:var(--ink);
+  -webkit-print-color-adjust:exact;print-color-adjust:exact}
+
+@media (max-width:420px){
+  .tsgroups{grid-template-columns:1fr;gap:11px}
+}
